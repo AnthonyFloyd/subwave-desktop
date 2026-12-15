@@ -10,7 +10,7 @@ mise exec -- native test   # verify
 The unified diff in `patches/native-sdk-local.patch` targets the pristine
 0.11.1 npm package. It includes the Linux fractional-scale fix and the
 Windows changes below. Reinstall the pinned SDK first if your copy has
-only the older Linux patch.
+an older patch.
 
 The installer checks the complete patch with a reverse dry run to recognize
 an already-patched tree, then a forward dry run before modifying a pristine
@@ -35,6 +35,20 @@ different sizes. The station name and controls should stay visible below
 the caption while the bars and time change. Check the mini player as well.
 Use the actual window for this check because canvas screenshots omit the
 system frame.
+
+## Player icons
+
+`assets/subwave.svg` is the editable app artwork. Run
+`node scripts/render-icons.cjs` with `@resvg/resvg-js@2.6.2` available to
+regenerate the PNG and the multi-size Windows ICO. Both exports are checked
+in so regular builds need no extra dependencies. The single-color toolbar
+mark in `src/icons/subwave.svg` uses the player's accent color.
+
+The SDK packager puts an ICO beside the package's `bin` directory.
+Explorer also needs an icon inside the executable. The build patch compiles
+`src/windows.rc` when present, with `assets` on the resource search path.
+The Windows host loads icon group 101 for the window class and as the tray
+fallback. This works even when the launch directory contains no assets.
 
 ## Two version pins, and they must agree
 

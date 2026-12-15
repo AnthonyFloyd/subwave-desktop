@@ -169,3 +169,34 @@
 +            hwnd_, D2D1::SizeU(width, height), D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS);
          return SUCCEEDED(renderer_->d2dFactory()->CreateHwndRenderTarget(properties, hwnd_properties, &window_target_));
      }
+--- a/build/app.zig
++++ b/build/app.zig
+@@ -2049,4 +2049,10 @@
+         exe.subsystem = .windows;
+     }
++    if (target.result.os.tag == .windows and appFileExists(b, app_options.app_root, "src/windows.rc")) {
++        exe.root_module.addWin32ResourceFile(.{
++            .file = b.path(appPath(b, app_options.app_root, "src/windows.rc")),
++            .include_paths = &.{b.path(appPath(b, app_options.app_root, "assets"))},
++        });
++    }
+     linkPlatform(b, dep, target, app_mod, exe, selected_platform, web_engine, web_layer, cef_dir, cef_auto_install);
+     const install = b.addInstallArtifact(exe, .{});
+--- a/src/platform/windows/webview2_host.cpp
++++ b/src/platform/windows/webview2_host.cpp
+@@ -838,4 +838,7 @@
+         }
+     }
++    if (host) {
++        if (HICON icon = LoadIconW(host->instance, MAKEINTRESOURCEW(101))) return icon;
++    }
+     return LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
+ }
+@@ -6002,6 +6005,7 @@
+     wc.cbSize = sizeof(wc);
+     wc.lpfnWndProc = windowProc;
+     wc.hInstance = host->instance;
++    wc.hIcon = LoadIconW(host->instance, MAKEINTRESOURCEW(101));
+     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+     wc.lpszClassName = L"NativeSdkWindowsHost";

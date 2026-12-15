@@ -6,7 +6,7 @@
     .display_name = "SUBWAVE Player",
     .description = "Native desktop player for the SUB/WAVE internet radio station.",
     .version = "0.12.0",
-    .icons = .{"assets/icon.png"},
+    .icons = .{ "assets/subwave.png", "assets/subwave.ico" },
     .platforms = .{ "macos", "linux", "windows" },
     // "notifications": the model posts a desktop toast when the track changes
     // while the app is in the background (model.shouldNotifyTrack). Added at

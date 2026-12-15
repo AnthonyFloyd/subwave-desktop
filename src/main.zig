@@ -41,7 +41,7 @@ const captions_off_icon = canvas.svg_icon.parseComptime(@embedFile("icons/captio
 const disc_icon = canvas.svg_icon.parseComptime(@embedFile("icons/disc.svg"));
 const heart_icon = canvas.svg_icon.parseComptime(@embedFile("icons/heart.svg"));
 const heart_fill_icon = canvas.svg_icon.parseComptime(@embedFile("icons/heart-fill.svg"));
-const logo_icon = canvas.svg_icon.parseComptime(@embedFile("icons/logo.svg"));
+const logo_icon = canvas.svg_icon.parseComptime(@embedFile("icons/subwave.svg"));
 const mini_icon = canvas.svg_icon.parseComptime(@embedFile("icons/mini.svg"));
 const power_icon = canvas.svg_icon.parseComptime(@embedFile("icons/power.svg"));
 const radio_icon = canvas.svg_icon.parseComptime(@embedFile("icons/radio.svg"));
@@ -594,7 +594,9 @@ pub fn main(init: std.process.Init) !void {
         .app_name = "subwave",
         .window_title = "SUB/WAVE",
         .bundle_id = bundle_id,
-        .icon_path = "assets/icon.png",
+        // Windows uses the executable's icon resource, even when launched
+        // from a shortcut with a different working directory.
+        .icon_path = if (builtin.os.tag == .windows) "" else "assets/subwave.png",
         .default_frame = geometry.RectF.init(0, 0, window_width, window_height),
         .startup_titlebar = main_titlebar,
         .restore_state = false,

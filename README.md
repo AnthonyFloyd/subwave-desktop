@@ -196,7 +196,8 @@ current package inventory, fixes, and validation limits.
 The patch adds a startup title bar option, preserves unchanged pixels during
 Windows repaints, and fixes fractional-HiDPI text rendering on Linux
 ([vercel-labs/native#156](https://github.com/vercel-labs/native/issues/156)).
-If you applied the earlier Linux-only patch, reinstall the pinned SDK before
+The Windows build also embeds the player icon in the executable.
+If you applied an earlier patch, reinstall the pinned SDK before
 running the installer. See [SDK notes](docs/sdk-notes.md) for details.
 
 ```bash

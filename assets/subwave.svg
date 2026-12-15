@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.42" y2="1">
+      <stop stop-color="#ff7549"/>
+      <stop offset=".46" stop-color="#fa393d"/>
+      <stop offset="1" stop-color="#d81039"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#ffb093"/>
+      <stop offset=".45" stop-color="#fa4146"/>
+      <stop offset="1" stop-color="#a5082b"/>
+    </linearGradient>
+    <linearGradient id="cream" x2="0" y2="1">
+      <stop stop-color="#fffef7"/>
+      <stop offset="1" stop-color="#ffedce"/>
+    </linearGradient>
+    <path id="signal" d="M44 141 52 115 M74 174 102 82 M105 204 151 52 M154 174 182 82 M204 141 212 115"/>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="60" fill="url(#edge)"/>
+  <rect x="6" y="6" width="244" height="240" rx="58" fill="url(#tile)"/>
+  <g fill="none" stroke-width="23" stroke-linecap="round">
+    <use href="#signal" y="5" stroke="#94072d" stroke-opacity=".35"/>
+    <use href="#signal" stroke="url(#cream)"/>
+  </g>
+</svg>

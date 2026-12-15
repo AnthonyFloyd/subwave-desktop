@@ -8,7 +8,7 @@ trap 'rm -rf "$work"' EXIT
 host="src/platform/linux/gtk_host.c"
 renderer="src/platform/windows/gpu_surface_renderer.cpp"
 patch_file="$repo/patches/native-sdk-local.patch"
-for source in "$host" "$renderer" src/app_runner/root.zig; do
+for source in "$host" "$renderer" src/app_runner/root.zig build/app.zig src/platform/windows/webview2_host.cpp; do
     mkdir -p "$work/pristine/$(dirname "$source")"
     cp "$installed/$source" "$work/pristine/$source"
 done
@@ -21,7 +21,7 @@ fixture="$(npm root -g)/@native-sdk/cli"
 reset_fixture() {
     rm -rf "$fixture"
     mkdir -p "$fixture"
-    cp -R "$work/pristine/src" "$fixture/"
+    cp -R "$work/pristine/." "$fixture/"
     cp "$work/package.json" "$fixture/package.json"
 }
 run_installer() {
@@ -30,13 +30,13 @@ run_installer() {
 expect_rejected() {
     local before
     before="$(mktemp -d "$work/before.XXXXXX")"
-    cp -R "$fixture/src" "$before/"
+    cp -R "$fixture/." "$before/"
     if run_installer; then
         echo "error: accepted $1" >&2
         cat "$work/result.log" >&2
         exit 1
     fi
-    diff -r "$before/src" "$fixture/src"
+    diff -r "$before" "$fixture"
     echo "ok: rejects $1 without changing the SDK"
 }
 
