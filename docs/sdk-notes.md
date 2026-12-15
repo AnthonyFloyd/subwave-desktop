@@ -26,7 +26,7 @@ The runner reads `RunOptions.startup_always_on_top` before creating the
 main window. The scene and each new mini window use the same value.
 When the pin changes, the Windows host calls `SetWindowPos` with
 `HWND_TOPMOST` or `HWND_NOTOPMOST` for each open player, including the
-minimized full player. This preserves size, position and focus. The host
+hidden full player. This preserves size, position and focus. The host
 checks `WS_EX_TOPMOST` afterward and the app logs any failure.
 
 To check, pin the full player and focus an overlapping ordinary window.
@@ -205,15 +205,11 @@ API and mobile hosts, none of which a desktop Zig core has to adopt.
 | Trace default | still `.events` — `-Dtrace=off` stays mandatory |
 | `src/platform/linux/gtk_host.c` | changed (13 hunks), but **not in the patched regions** — see below |
 
-**`fx.hideWindow` is the one worth acting on later.** `model.zig`'s
-`toggle_mini` currently calls `fx.minimizeWindow("main")` because, as the
-comment there says, minimize was "the only reversible app-driven get-it-off-the-glass
-verb the SDK has" — `fx.closeWindow` is a real close and a closed shell window
-cannot come back. 0.9.0 removes that constraint, so mini mode could hide the
-full player outright instead of animating it into the Dock/taskbar. That is a
-behavior change, not an upgrade step; it is deliberately **not** part of this
-bump. Same for `setDockPresence` (an LSUIElement-style hide) and
-`setLaunchAtLogin`, both plausible features this app does not have yet.
+**Mini player visibility.** Mini mode uses `fx.hideWindow("main")` to keep
+the full window alive without leaving a second taskbar preview. On Windows
+the SDK calls `ShowWindow(hwnd, SW_HIDE)`. Expand, closing the mini window,
+the tray's Open player action and leaving mini mode for a station password
+prompt all restore the same window through `fx.showWindow("main")`.
 
 The persistence stack (`persist` / `store*` / `db*` / `credentials*`) could in
 principle replace `settings.zig`'s hand-rolled `settings.json`. It should not,

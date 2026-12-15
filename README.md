@@ -93,10 +93,9 @@ download — the app tells you when one is out. (An AUR package,
 - **Signal + sleep** — timed `/api/health` probe → latency readout while
   playing; sleep timer (15–90 min) from the tray or the back panel.
 - **Mini player** — a compact secondary window (420×168) toggled from the
-  masthead button, the tray, or Cmd/Ctrl+Shift+M. One player surface at a
-  time: opening it minimizes the
-  full player, and EXPAND — or closing the mini window — brings the full
-  player back.
+  masthead button, the tray, or Cmd/Ctrl+Shift+M. Opening it hides the
+  full player so only the mini player appears in the Windows taskbar.
+  Choose **Expand** or close the mini window to bring the full player back.
 - **Always on Top (Windows)** — Click the pushpin beside the mini player
   button or at the top left of the mini player. A highlighted pin keeps
   the player above ordinary windows. Click again to unpin. Both players

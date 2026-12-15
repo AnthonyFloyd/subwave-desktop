@@ -1,8 +1,7 @@
 <!-- Mini Player — compact secondary window (420x168, hidden_inset).
      Mirrors the native-constrained Claude Design (Mini Player.dc.html).
-     Top strip is the drag region. While the mini is up the full player is
-     minimized away (one player surface at a time); EXPAND — or closing
-     this window — closes the mini and restores the full player. -->
+     Top strip is the drag region. The full player stays hidden until
+     EXPAND or closing this window restores it. -->
 <column grow="1">
   <row cross="center" gap="10" height="30" padding="6" window-drag="true">
     <if test="{pin_offered}">

@@ -2228,7 +2228,7 @@ fn pollCadence(model: *const Model) polling.Cadence {
 }
 
 fn feedActive(model: *const Model) bool {
-    // Mini mode explicitly minimizes main, including on GTK where the host
+    // Mini mode explicitly hides main, including on GTK where the host
     // cannot report occlusion. Its small view needs the track, not the feeds.
     return model.app_active and !model.main_occluded and !model.mini_open;
 }
@@ -2654,13 +2654,18 @@ fn postStationAuth(model: *Model, fx: *Effects, candidate: []const u8, from_stor
     });
 }
 
+fn showFullPlayer(model: *Model, fx: *Effects) void {
+    model.mini_open = false;
+    fx.showWindow("main");
+}
+
 // A privacy lock engaged with no validated password: drop to the gate. The
 // gate owns the whole window — one player surface at a time (PR #19), and an
 // unauthenticated stream would just 401-loop against Icecast.
 fn lockStation(model: *Model, fx: *Effects) void {
     model.auth_gate = .prompt;
     model.sheet = .none;
-    model.mini_open = false;
+    if (model.mini_open) showFullPlayer(model, fx);
     if (model.transport != .stopped) tuneOut(model, fx);
 }
 
@@ -4294,30 +4299,16 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
         .open_format => model.sheet = .format,
         .open_discord => model.sheet = .discord,
         .close_sheet => model.sheet = .none,
-        // One player surface at a time: entering mini mode tucks the full
-        // player into the Dock/taskbar (minimize is the only reversible
-        // app-driven "get it off the glass" verb the SDK has — fx.closeWindow
-        // is a real close and a closed shell window cannot come back), and
-        // every path out of mini mode brings the full player back.
+        // Hiding keeps the full player alive without a second taskbar preview.
         .toggle_mini => {
-            model.mini_open = !model.mini_open;
-            if (model.mini_open) fx.minimizeWindow("main") else fx.showWindow("main");
+            if (model.mini_open) {
+                showFullPlayer(model, fx);
+            } else {
+                model.mini_open = true;
+                fx.hideWindow("main");
+            }
         },
-        .expand_mini, .mini_closed => {
-            model.mini_open = false;
-            fx.showWindow("main");
-        },
-
-        // --------------------------------------------------- tray window verbs
-        // The player window closes to hidden on the macOS/Windows release
-        // builds (close_policy "hide"; Linux and dev builds compile "quit" —
-        // see app.zon), so the tray needs a real way back — and a real way
-        // out. "Open player" asks for the full window, so it also leaves
-        // mini mode rather than putting a second surface on the glass.
-        .show_player => {
-            model.mini_open = false;
-            fx.showWindow("main");
-        },
+        .expand_mini, .mini_closed, .show_player => showFullPlayer(model, fx),
         .quit_app => fx.quitApp(),
 
         // ------------------------------------------------------- app lifecycle
@@ -5333,7 +5324,7 @@ test "tune_station reports an invalid address instead of failing silently" {
     try testing.expectEqualStrings("", m.station_status);
 }
 
-test "mini flow keeps one player surface: open minimizes main, every exit restores it" {
+test "mini mode hides the main taskbar entry and every exit restores the full player" {
     var fx = Effects.init(testing.allocator);
     defer fx.deinit();
     fx.executor = .fake;
@@ -5341,7 +5332,8 @@ test "mini flow keeps one player surface: open minimizes main, every exit restor
     // Entering mini mode tucks the full player away.
     update(&m, .toggle_mini, &fx);
     try testing.expect(m.mini_open);
-    try testing.expectEqual(@as(u32, 1), fx.windowActionState().minimize_count);
+    try testing.expectEqual(@as(u32, 1), fx.windowActionState().hide_count);
+    try testing.expectEqual(@as(u32, 0), fx.windowActionState().show_count);
     try testing.expectEqualStrings("main", fx.windowActionState().lastLabel());
     // EXPAND leaves mini mode and restores the full player.
     update(&m, .expand_mini, &fx);
@@ -5363,11 +5355,26 @@ test "mini flow keeps one player surface: open minimizes main, every exit restor
     update(&m, .show_player, &fx);
     try testing.expect(!m.mini_open);
     try testing.expectEqual(@as(u32, 4), fx.windowActionState().show_count);
-    try testing.expectEqual(@as(u32, 4), fx.windowActionState().minimize_count);
+    try testing.expectEqual(@as(u32, 4), fx.windowActionState().hide_count);
+    try testing.expectEqual(@as(u32, 0), fx.windowActionState().minimize_count);
     // The flow never really-closes a window (a closed shell window is gone
     // for good) and never quits the app.
     try testing.expectEqual(@as(u32, 0), fx.windowActionState().close_count);
     try testing.expectEqual(@as(u32, 0), fx.windowActionState().quit_count);
+}
+
+test "a station lock restores the password prompt only when leaving mini mode" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player };
+    update(&m, .toggle_mini, &fx);
+    lockStation(&m, &fx);
+    try testing.expect(!m.mini_open and m.auth_gate == .prompt);
+    try testing.expectEqual(@as(u32, 1), fx.windowActionState().show_count);
+    try testing.expectEqualStrings("main", fx.windowActionState().lastLabel());
+    lockStation(&m, &fx);
+    try testing.expectEqual(@as(u32, 1), fx.windowActionState().show_count);
 }
 
 test "sleeve context menu copies the track and the station link" {

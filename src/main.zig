@@ -210,7 +210,7 @@ const AppEvents = struct {
                     diag.print("title bar change deferred until restart", .{});
                 }
                 if (pin_changed) {
-                    // The full player remains open but minimized in mini mode.
+                    // The full player stays open and hidden in mini mode.
                     // Update both so Expand restores the chosen stacking order.
                     var buffer: [native_sdk.platform.max_windows]native_sdk.platform.WindowInfo = undefined;
                     for (runtime.listWindows(&buffer)) |info| {
