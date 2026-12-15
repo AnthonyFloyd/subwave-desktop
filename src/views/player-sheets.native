@@ -82,6 +82,15 @@
                 <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
               </row>
             </row>
+            <if test="{title_bar_option}">
+              <row main="space_between" cross="center" padding="10" gap="12" label="Hide title bars">
+                <column gap="2" grow="1" min-width="0">
+                  <text>Hide title bars</text>
+                  <text size="sm" foreground="text_muted" wrap="true">Drag the top row to move the full or mini player.</text>
+                </column>
+                <switch selected="{hide_title_bars}" on-toggle="toggle_title_bars" label="Hide title bars"/>
+              </row>
+            </if>
             <use template="section-label" title="SIGNAL"/>
             <row on-press="open_format" main="space_between" cross="center" padding="10" label="Stream format">
               <row gap="10" cross="center">

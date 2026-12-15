@@ -192,7 +192,19 @@
 +    }
      return LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
  }
-@@ -6002,6 +6005,7 @@
+@@ -3380,4 +3383,11 @@
+             if (host) {
+                 auto found = host->windows.find(view->window_id);
++                if (found != host->windows.end() && found->second.hwnd && windowIsChromeless(found->second)) {
++                    // Route draggable background to the parent's native move
++                    // loop. Leave buttons and other controls on the canvas.
++                    POINT pt = { (int)(short)LOWORD(lparam), (int)(short)HIWORD(lparam) };
++                    ScreenToClient(found->second.hwnd, &pt);
++                    if (windowDragRegionHit(host, found->second, pt)) return HTTRANSPARENT;
++                }
+                 if (found != host->windows.end() && found->second.hwnd && windowUsesHiddenTitlebar(found->second)) chrome_window = &found->second;
+             }
+@@ -6002,6 +6012,7 @@
      wc.cbSize = sizeof(wc);
      wc.lpfnWndProc = windowProc;
      wc.hInstance = host->instance;
@@ -200,3 +212,45 @@
      wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
      wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
      wc.lpszClassName = L"NativeSdkWindowsHost";
+@@ -6654,5 +6665,40 @@
+     }
+ }
+-
++
++// Switch between standard and captionless windows without recreating the
++// canvas or changing the client size. Inset frames have separate DWM state.
++int native_sdk_windows_set_chromeless(Host *host, uint64_t window_id, int enabled) {
++    if (!host) return 0;
++    auto found = host->windows.find(window_id);
++    if (found == host->windows.end()) return 0;
++    Window &window = found->second;
++    HWND hwnd = window.hwnd;
++    if (!hwnd || windowUsesHiddenTitlebar(window) || window.transparent) return 0;
++    if (windowIsChromeless(window) == (enabled != 0)) return 1;
++    const DWORD old_style = (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE);
++    const DWORD style = enabled ? (old_style & ~WS_CAPTION) | WS_POPUP
++                                : (old_style & ~WS_POPUP) | WS_CAPTION;
++    RECT frame = {};
++    UINT flags = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
++    if (IsZoomed(hwnd) || IsIconic(hwnd)) {
++        flags |= SWP_NOSIZE;
++    } else {
++        const DWORD ex_style = (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
++        if (!GetClientRect(hwnd, &frame) ||
++            !adjustWindowRectForDpi(&frame, style, GetMenu(hwnd) != nullptr, ex_style, dpiForWindow(hwnd))) return 0;
++    }
++    const int old_titlebar = window.titlebar_style;
++    SetLastError(0);
++    if (!SetWindowLongPtrW(hwnd, GWL_STYLE, style) && GetLastError()) return 0;
++    window.titlebar_style = enabled ? 3 : 0;
++    if (!SetWindowPos(hwnd, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top, flags)) {
++        window.titlebar_style = old_titlebar;
++        SetWindowLongPtrW(hwnd, GWL_STYLE, old_style);
++        return 0;
++    }
++    if (!enabled) applyStandardTitlebarColorScheme(window);
++    return 1;
++}
++
+ int native_sdk_windows_start_window_drag(Host *host, uint64_t window_id) {
+     if (!host) return 0;

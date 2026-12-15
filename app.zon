@@ -28,7 +28,7 @@
                 .min_width = 880,
                 .min_height = 560,
                 // main.zig supplies the platform-specific style at startup.
-                // Windows needs a standard caption outside the Direct2D canvas.
+                // Windows uses either a separate caption or no caption.
                 .titlebar = "hidden_inset_tall",
                 .restore_state = false,
                 .restore_policy = "center_on_primary",

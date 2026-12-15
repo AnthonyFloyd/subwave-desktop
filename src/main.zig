@@ -194,10 +194,24 @@ const AppEvents = struct {
     var upstream: @FieldType(native_sdk.App, "event_fn") = null;
 
     fn event(context: *anyopaque, runtime: *native_sdk.Runtime, value: native_sdk.Event) anyerror!void {
-        if (upstream) |handler| try handler(context, runtime, value);
         const app: *model.App = @ptrCast(@alignCast(context));
+        const was_hidden = app.model.hide_title_bars;
+        if (upstream) |handler| try handler(context, runtime, value);
+        // Change the native frame only after the switch event has finished.
+        // The mini player is created from the preference each time it opens.
+        if (builtin.os.tag == .windows and was_hidden != app.model.hide_title_bars) {
+            const platform = runtime.options.platform;
+            if (std.mem.eql(u8, platform.name, "windows")) {
+                const windows: *native_sdk.platform.windows.WindowsPlatform = @ptrCast(@alignCast(platform.context));
+                if (native_sdk_windows_set_chromeless(windows.host, app.canvas_window_id, @intFromBool(app.model.hide_title_bars)) == 0) {
+                    diag.print("title bar change deferred until restart", .{});
+                }
+            }
+        }
         if (visibilityMsg(&app.model, value)) |msg| try app.dispatch(runtime, app.canvas_window_id, msg);
     }
+
+    extern fn native_sdk_windows_set_chromeless(host: *anyopaque, window_id: u64, enabled: c_int) c_int;
 };
 
 fn visibilityMsg(m: *const Model, value: native_sdk.Event) ?Msg {
@@ -451,9 +465,8 @@ fn syncModel(m: *Model, layout: canvas.WidgetLayoutTree) void {
     }
 }
 
-// Windows' extended DWM frame can paint over the Direct2D canvas. Keep the
-// caption outside both canvases. The host fixes the main frame before the
-// scene loads, so the runner and scene must agree from the first frame.
+// Never use the inset DWM frame on Windows. A chromeless window removes
+// the caption entirely and keeps the player canvas out of the DWM overlay.
 const main_titlebar = if (builtin.os.tag == .windows) .standard else .hidden_inset_tall;
 const mini_titlebar = if (builtin.os.tag == .windows) .standard else .hidden_inset;
 
@@ -468,7 +481,7 @@ fn windowsFn(m: *const Model, scratch: *model.App.WindowsScratch) []const model.
             .width = 420,
             .height = 168,
             .resizable = false,
-            .titlebar = mini_titlebar,
+            .titlebar = if (m.hide_title_bars) .chromeless else mini_titlebar,
             .on_close = .mini_closed,
         };
         count += 1;
@@ -499,15 +512,15 @@ const shell_windows = [_]native_sdk.ShellWindow{.{
     // read as authoritative and never apply. See app.zon / docs/sdk-notes.md.
     .views = &shell_views,
 }};
-const shell_scene: native_sdk.ShellConfig = .{ .windows = &shell_windows };
 
 pub fn main(init: std.process.Init) !void {
     if (isDiscordHelperMode(init)) return runDiscordHelper(init);
     canvas.icons.registerAppIcons(&app_icons);
 
+    var startup_windows = shell_windows;
     const app_state = try model.App.create(std.heap.page_allocator, .{
         .name = "subwave",
-        .scene = shell_scene,
+        .scene = .{ .windows = &startup_windows },
         .canvas_label = canvas_label,
         .update_fx = model.update,
         .init_fx = model.boot,
@@ -533,6 +546,7 @@ pub fn main(init: std.process.Init) !void {
     // SUBWAVE_STATION_URL env override (wins over the persisted station).
     settings.resolvePath(&app_state.model, init.environ_map);
     settings.loadFromDisk(&app_state.model, init.io);
+    if (app_state.model.hide_title_bars) startup_windows[0].titlebar = .chromeless;
 
     // Diagnostics open before anything else can fail interestingly. The SDK
     // resolves the same directory for last-panic.txt, so everything a user
@@ -598,7 +612,7 @@ pub fn main(init: std.process.Init) !void {
         // from a shortcut with a different working directory.
         .icon_path = if (builtin.os.tag == .windows) "" else "assets/subwave.png",
         .default_frame = geometry.RectF.init(0, 0, window_width, window_height),
-        .startup_titlebar = main_titlebar,
+        .startup_titlebar = if (app_state.model.hide_title_bars) .chromeless else main_titlebar,
         .restore_state = false,
         .js_window_api = false,
         .security = .{
@@ -614,13 +628,16 @@ test {
 
 const testing = std.testing;
 
-test "Windows keeps both player canvases below the system caption" {
+test "Windows players default to standard captions and the mini follows the saved preference" {
     if (builtin.os.tag != .windows) return;
     try testing.expect(shell_windows[0].titlebar == .standard);
     var scratch: model.App.WindowsScratch = undefined;
     const windows = windowsFn(&.{ .mini_open = true }, &scratch);
     try testing.expectEqual(@as(usize, 1), windows.len);
     try testing.expect(windows[0].titlebar == .standard);
+    const hidden = windowsFn(&.{ .mini_open = true, .hide_title_bars = true }, &scratch);
+    try testing.expect(hidden[0].titlebar == .chromeless);
+    try testing.expect(!hidden[0].resizable);
 }
 
 test "key fallback maps transport, navigation, and dial keys" {

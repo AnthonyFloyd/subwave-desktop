@@ -97,6 +97,11 @@ download — the app tells you when one is out. (An AUR package,
   time: opening it minimizes the
   full player, and EXPAND — or closing the mini window — brings the full
   player back.
+- **Windows title bars** — Turn on **Back Panel → Fascia → Hide title bars**
+  to remove the caption and window buttons from both players. Drag an empty
+  part of the top row to move either window. The full player keeps its resize
+  border. Choose **Expand** in the mini player to get back to the setting.
+  The switch takes effect immediately and is remembered on the next launch.
 - **Menu-bar extra** — macOS `NSStatusItem` and the Windows tray (the GTK host
   still has none): live now-playing rows, tune in/out, mute, copy track, sleep
   cycle, open player, mini player, quit. On macOS and Windows the close button **hides** the

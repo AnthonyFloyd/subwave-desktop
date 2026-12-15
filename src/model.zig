@@ -412,6 +412,7 @@ pub const Model = struct {
     sidebar_open: bool = false,
     sheet: Sheet = .none,
     mini_open: bool = false,
+    hide_title_bars: bool = false,
 
     // hidden-titlebar chrome insets (macOS traffic lights lead, Windows
     // min/max/close trails)
@@ -1092,6 +1093,9 @@ pub const Model = struct {
 
     pub fn stations_shortcut(_: *const Model) []const u8 {
         return if (builtin.os.tag == .macos) "Cmd K" else "Ctrl K";
+    }
+    pub fn title_bar_option(_: *const Model) bool {
+        return builtin.os.tag == .windows;
     }
     pub fn global_keys_offered(_: *const Model) bool {
         return global_keys_supported;
@@ -1954,6 +1958,7 @@ pub const Msg = union(enum) {
     pick_format: []const u8, // payload = format id ("mp3" | "aac" | "opus" | "flac")
     toggle_notify,
     toggle_global_keys,
+    toggle_title_bars,
     global_key: native_sdk.EffectGlobalShortcutEvent,
     toggle_discord,
     discord_id_edit: canvas.TextInputEvent,
@@ -2475,6 +2480,7 @@ pub fn applySettingsJson(model: *Model, bytes: []const u8) void {
     restoreStationSettings(model);
     if (s.notifyTrack) |v| model.notify_track = v;
     if (s.globalShortcuts) |v| model.global_keys = v and global_keys_supported;
+    if (s.hideTitleBars) |v| model.hide_title_bars = v and model.title_bar_option();
     if (s.showLyrics) |v| model.lyrics_shown = v;
     if (s.lyricsOffsetMs) |v| model.lyrics_device_offset_ms = lyrics.offsetMs(v);
     if (s.discordEnabled) |v| model.discord_enabled = v;
@@ -2517,6 +2523,7 @@ fn settingsSnapshot(model: *Model) ![]const u8 {
     try std.json.Stringify.value(model.base, .{}, &w);
     try w.writeAll(",\"stationName\":");
     try std.json.Stringify.value(model.station_name, .{}, &w);
+    if (model.hide_title_bars) try w.writeAll(",\"hideTitleBars\":true");
     try w.print(",\"discordEnabled\":{s},\"discordClientId\":\"{s}\",\"notifyTrack\":{s},\"globalShortcuts\":{s},\"showLyrics\":{s},\"lyricsOffsetMs\":{d},\"recents\":[", .{
         if (model.discord_enabled) "true" else "false",
         model.discord_client_id,
@@ -4655,6 +4662,11 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
             model.notify_track = !model.notify_track;
             saveSettings(model, fx);
         },
+        .toggle_title_bars => {
+            if (!model.title_bar_option()) return;
+            model.hide_title_bars = !model.hide_title_bars;
+            saveSettings(model, fx);
+        },
         .toggle_global_keys => {
             if (!global_keys_supported) return;
             model.global_keys = !model.global_keys;
@@ -6443,6 +6455,25 @@ test "trackNotification carries a stable id and the Open Player action" {
     try testing.expect(bare.title.len > 0);
     try testing.expectEqualStrings("", bare.body);
     try testing.expectEqualStrings("open-player", bare.action_command);
+}
+
+test "title bars default to visible and the Windows preference survives a settings round trip" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player, .sheet = .panel };
+    applySettingsJson(&m, "{}");
+    try testing.expect(!m.hide_title_bars);
+    update(&m, .toggle_title_bars, &fx);
+    try testing.expectEqual(builtin.os.tag == .windows, m.hide_title_bars);
+    try testing.expect(m.sheet == .panel);
+
+    var restored: Model = .{};
+    applySettingsJson(&restored, try settingsSnapshot(&m));
+    try testing.expectEqual(m.hide_title_bars, restored.hide_title_bars);
+    update(&restored, .toggle_title_bars, &fx);
+    try testing.expect(!restored.hide_title_bars);
+    try testing.expect(std.mem.indexOf(u8, try settingsSnapshot(&restored), "\"hideTitleBars\":true") == null);
 }
 
 test "system-wide shortcuts: opt-in, persisted, and presses drive the player" {

@@ -24,9 +24,18 @@ complete, partial, version-mismatched, and shifted trees in disposable copies.
 The host creates the main window before it loads the scene. The local
 `RunOptions.startup_titlebar` field lets a scene-first app choose its frame
 at creation. Omit it to use the manifest default. The player passes the same
-style to the runner and scene. Windows uses a standard title bar for both
-players so the desktop compositor never draws caption material over the
-Direct2D canvas. macOS and Linux keep their inset styles.
+style to the runner and scene. Windows defaults to a standard title bar for
+both players. The optional `hideTitleBars` preference selects `.chromeless`
+at launch and when opening the mini player. Neither style extends the DWM
+caption over the Direct2D canvas. macOS and Linux keep their inset styles.
+
+The Windows host patch switches the full window between those styles after
+the Back Panel switch event. It keeps the same window and canvas, adjusts
+the outer size to preserve the client area, and leaves maximized sizing to
+Windows. The canvas passes hits on draggable background to its parent so
+Windows can move the window while buttons still receive clicks. Check both
+directions, open and drag the mini player, expand it, and relaunch with the
+preference enabled.
 
 The Windows renderer copies only dirty rectangles from its backing bitmap
 to the window. `D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS` keeps the other pixels
