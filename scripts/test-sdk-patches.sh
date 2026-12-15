@@ -6,9 +6,12 @@ installed="$(npm root -g)/@native-sdk/cli"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 host="src/platform/linux/gtk_host.c"
+renderer="src/platform/windows/gpu_surface_renderer.cpp"
 patch_file="$repo/patches/native-sdk-local.patch"
-mkdir -p "$work/pristine/$(dirname "$host")"
-cp "$installed/$host" "$work/pristine/$host"
+for source in "$host" "$renderer" src/app_runner/root.zig; do
+    mkdir -p "$work/pristine/$(dirname "$source")"
+    cp "$installed/$source" "$work/pristine/$source"
+done
 cp "$installed/package.json" "$work/package.json"
 # The installed tree must carry the complete, current patch.
 patch --batch --force --reverse --fuzz=0 -p1 -d "$work/pristine" < "$patch_file" > "$work/reverse.log"
@@ -17,21 +20,23 @@ export npm_config_prefix="$work/sdk prefix"
 fixture="$(npm root -g)/@native-sdk/cli"
 reset_fixture() {
     rm -rf "$fixture"
-    mkdir -p "$fixture/$(dirname "$host")"
-    cp "$work/pristine/$host" "$fixture/$host"
+    mkdir -p "$fixture"
+    cp -R "$work/pristine/src" "$fixture/"
     cp "$work/package.json" "$fixture/package.json"
 }
 run_installer() {
     bash "$repo/scripts/apply-sdk-patches.sh" > "$work/result.log" 2>&1
 }
 expect_rejected() {
-    cp "$fixture/$host" "$work/before.c"
+    local before
+    before="$(mktemp -d "$work/before.XXXXXX")"
+    cp -R "$fixture/src" "$before/"
     if run_installer; then
         echo "error: accepted $1" >&2
         cat "$work/result.log" >&2
         exit 1
     fi
-    cmp "$work/before.c" "$fixture/$host"
+    diff -r "$before/src" "$fixture/src"
     echo "ok: rejects $1 without changing the SDK"
 }
 
@@ -42,6 +47,10 @@ cp "$fixture/$host" "$work/patched.c"
 run_installer
 cmp "$work/patched.c" "$fixture/$host"
 echo "ok: applies a pristine SDK and leaves a complete patch unchanged"
+
+cp "$work/pristine/$renderer" "$fixture/$renderer"
+expect_rejected "a missing Windows renderer patch"
+cp "$installed/$renderer" "$fixture/$renderer"
 
 # Keep the helper/marker but revert one rendering call site. The old installer
 # incorrectly treated this as fully applied, silently losing the HiDPI fix.
@@ -72,7 +81,8 @@ expect_rejected "hunks shifted by an offset"
 # drifted tree complete. Exercise BSD patch with its verbosity disabled by
 # the environment; the installer's explicit --verbose must still report it.
 export PATCH_VERBOSE=0
-cp "$work/patched.c" "$fixture/$host"
+reset_fixture
+run_installer
 { printf '\n'; cat "$fixture/$host"; } > "$work/offset.c"
 cp "$work/offset.c" "$fixture/$host"
 expect_rejected "a fully applied patch shifted by an offset"

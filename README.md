@@ -193,11 +193,11 @@ copies; CI runs that check on every platform.
 The [October dependency audit](docs/dependency-audit-2026-10-07.md) records the
 current package inventory, fixes, and validation limits.
 
-The remaining patch fixes fractional-HiDPI text rendering on Linux
-([vercel-labs/native#156](https://github.com/vercel-labs/native/issues/156));
-it is documented in `docs/sdk-notes.md`. Symptom of a missing patch: pixelated
-text on a fractional-scale display. (0.6.0 absorbed the two older patches — the
-comptime quota fix and close-button-hides-window.)
+The patch adds a startup title bar option, preserves unchanged pixels during
+Windows repaints, and fixes fractional-HiDPI text rendering on Linux
+([vercel-labs/native#156](https://github.com/vercel-labs/native/issues/156)).
+If you applied the earlier Linux-only patch, reinstall the pinned SDK before
+running the installer. See [SDK notes](docs/sdk-notes.md) for details.
 
 ```bash
 native build -Dtrace=off && ./zig-out/bin/subwave-desktop   # release build + run

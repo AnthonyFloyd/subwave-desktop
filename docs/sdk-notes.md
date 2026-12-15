@@ -7,14 +7,10 @@ mise exec -- ./scripts/apply-sdk-patches.sh
 mise exec -- native test   # verify
 ```
 
-The unified diff lives at `patches/native-sdk-local.patch`, generated against
-the pristine 0.7.1 npm tarball and re-verified against 0.8.0 (whose
-`gtk_host.c` is byte-identical), 0.8.4, 0.9.0, 0.10.1 and 0.11.1. Through 0.8.4
-the patch body never moved at all; 0.9.0 and 0.10.1 each added 60 lines before
-the patched regions and 0.11.1 two or three more, so the eight `@@` hunk
-headers were re-cut for each release.
-Every `+`/`-` line remains unchanged and the hunks still land with zero fuzz.
-Symptom of a lost patch: pixelated text on a fractional-scale Linux display.
+The unified diff in `patches/native-sdk-local.patch` targets the pristine
+0.11.1 npm package. It includes the Linux fractional-scale fix and the
+Windows changes below. Reinstall the pinned SDK first if your copy has
+only the older Linux patch.
 
 The installer checks the complete patch with a reverse dry run to recognize
 an already-patched tree, then a forward dry run before modifying a pristine
@@ -22,6 +18,23 @@ tree. Both reject fuzz and offsets. A helper marker alone used to let a
 partially reverted rendering call site pass as fully patched; every hunk is
 now required. `mise exec -- bash scripts/test-sdk-patches.sh` checks pristine,
 complete, partial, version-mismatched, and shifted trees in disposable copies.
+
+## Windows title bar and partial repaints
+
+The host creates the main window before it loads the scene. The local
+`RunOptions.startup_titlebar` field lets a scene-first app choose its frame
+at creation. Omit it to use the manifest default. The player passes the same
+style to the runner and scene. Windows uses a standard title bar for both
+players so the desktop compositor never draws caption material over the
+Direct2D canvas. macOS and Linux keep their inset styles.
+
+The Windows renderer copies only dirty rectangles from its backing bitmap
+to the window. `D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS` keeps the other pixels
+valid between paints. Check with the spectrum running and the window at
+different sizes. The station name and controls should stay visible below
+the caption while the bars and time change. Check the mini player as well.
+Use the actual window for this check because canvas screenshots omit the
+system frame.
 
 ## Two version pins, and they must agree
 

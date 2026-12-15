@@ -137,3 +137,35 @@
          if (w > 0 && h > 0 && (w != win->emitted_width || h != win->emitted_height || scale != win->emitted_scale)) {
              win->emitted_width = w;
              win->emitted_height = h;
+--- a/src/app_runner/root.zig
++++ b/src/app_runner/root.zig
+@@ -59,6 +59,8 @@
+     default_frame: native_sdk.geometry.RectF = native_sdk.geometry.RectF.init(0, 0, 1100, 760),
+     restore_state: bool = true,
+     restore_policy: native_sdk.WindowRestorePolicy = .clamp_to_visible_screen,
++    // Scene-first apps can select platform-specific chrome before host creation.
++    startup_titlebar: ?native_sdk.WindowTitlebarStyle = null,
+     initial_placement: native_sdk.WindowInitialPlacement = .default,
+     bridge: ?native_sdk.BridgeDispatcher = null,
+     builtin_bridge: native_sdk.BridgePolicy = .{},
+@@ -129,7 +131,7 @@
+             // never flashes a blank window.
+             info.main_window.default_frame = manifestShellStartupFrame(info.main_window.default_frame);
+             info.main_window.restore_state = manifestShellStartupRestoreState(info.main_window.restore_state);
+-            info.main_window.titlebar = manifestShellStartupTitlebar();
++            info.main_window.titlebar = self.startup_titlebar orelse manifestShellStartupTitlebar();
+             info.main_window.resizable = manifestShellStartupResizable();
+             info.main_window.restore_policy = manifestShellStartupRestorePolicy(info.main_window.restore_policy);
+             info.main_window.initial_placement = manifestShellStartupInitialPlacement(info.main_window.initial_placement);
+--- a/src/platform/windows/gpu_surface_renderer.cpp
++++ b/src/platform/windows/gpu_surface_renderer.cpp
+@@ -1197,6 +1197,8 @@
+             D2D1_RENDER_TARGET_USAGE_NONE,
+             D2D1_FEATURE_LEVEL_DEFAULT);
++        // paint() copies only the invalidated rectangles from backing_bitmap_.
++        // Keep the rest of the previous frame valid across EndDraw calls.
+         const D2D1_HWND_RENDER_TARGET_PROPERTIES hwnd_properties = D2D1::HwndRenderTargetProperties(
+-            hwnd_, D2D1::SizeU(width, height), D2D1_PRESENT_OPTIONS_NONE);
++            hwnd_, D2D1::SizeU(width, height), D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS);
+         return SUCCEEDED(renderer_->d2dFactory()->CreateHwndRenderTarget(properties, hwnd_properties, &window_target_));
+     }

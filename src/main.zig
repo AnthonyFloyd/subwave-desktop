@@ -207,13 +207,8 @@ fn visibilityMsg(m: *const Model, value: native_sdk.Event) ?Msg {
     return .{ .main_occlusion = frame.occluded };
 }
 
-// Hidden-titlebar chrome geometry → model (the masthead pads around the window
-// controls). BOTH horizontal edges are mapped because the cluster sits on a
-// different one per platform: macOS puts the traffic lights left, Windows puts
-// min/max/close right. Dropping `right` left the gear button underneath the DWM
-// caption buttons on Windows, which also fed the host's caption-colour sampler
-// a glyph edge instead of flat header — see CLAUDE.md's gotchas. All-zero on
-// standard chrome and in fullscreen.
+// Keep both edges for hosts with inset controls. Standard Windows chrome
+// and fullscreen report zero insets.
 fn onChrome(chrome: native_sdk.platform.WindowChrome) ?Msg {
     return Msg{ .chrome_changed = .{
         .top = chrome.insets.top,
@@ -456,6 +451,12 @@ fn syncModel(m: *Model, layout: canvas.WidgetLayoutTree) void {
     }
 }
 
+// Windows' extended DWM frame can paint over the Direct2D canvas. Keep the
+// caption outside both canvases. The host fixes the main frame before the
+// scene loads, so the runner and scene must agree from the first frame.
+const main_titlebar = if (builtin.os.tag == .windows) .standard else .hidden_inset_tall;
+const mini_titlebar = if (builtin.os.tag == .windows) .standard else .hidden_inset;
+
 // Model-declared secondary windows: the mini player.
 fn windowsFn(m: *const Model, scratch: *model.App.WindowsScratch) []const model.App.WindowDescriptor {
     var count: usize = 0;
@@ -467,7 +468,7 @@ fn windowsFn(m: *const Model, scratch: *model.App.WindowsScratch) []const model.
             .width = 420,
             .height = 168,
             .resizable = false,
-            .titlebar = .hidden_inset,
+            .titlebar = mini_titlebar,
             .on_close = .mini_closed,
         };
         count += 1;
@@ -491,7 +492,7 @@ const shell_windows = [_]native_sdk.ShellWindow{.{
     .min_width = 880,
     .min_height = 560,
     .restore_state = false,
-    .titlebar = .hidden_inset_tall,
+    .titlebar = main_titlebar,
     // NOTE: close_policy is NOT set here. Close handling is host window state
     // fixed at create time, so the STARTUP window takes it from app.zon (the
     // host creates the window before this scene loads); declaring it here would
@@ -595,6 +596,7 @@ pub fn main(init: std.process.Init) !void {
         .bundle_id = bundle_id,
         .icon_path = "assets/icon.png",
         .default_frame = geometry.RectF.init(0, 0, window_width, window_height),
+        .startup_titlebar = main_titlebar,
         .restore_state = false,
         .js_window_api = false,
         .security = .{
@@ -609,6 +611,15 @@ test {
 }
 
 const testing = std.testing;
+
+test "Windows keeps both player canvases below the system caption" {
+    if (builtin.os.tag != .windows) return;
+    try testing.expect(shell_windows[0].titlebar == .standard);
+    var scratch: model.App.WindowsScratch = undefined;
+    const windows = windowsFn(&.{ .mini_open = true }, &scratch);
+    try testing.expectEqual(@as(usize, 1), windows.len);
+    try testing.expect(windows[0].titlebar == .standard);
+}
 
 test "key fallback maps transport, navigation, and dial keys" {
     try testing.expect(onKey(.{ .phase = .key_down, .key = "space" }).? == .toggle_play);
