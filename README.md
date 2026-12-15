@@ -97,6 +97,10 @@ download — the app tells you when one is out. (An AUR package,
   time: opening it minimizes the
   full player, and EXPAND — or closing the mini window — brings the full
   player back.
+- **Always on Top (Windows)** — Click the pushpin beside the mini player
+  button or at the top left of the mini player. A highlighted pin keeps
+  the player above ordinary windows. Click again to unpin. Both players
+  share the setting, which starts off and is saved across launches.
 - **Windows title bars** — Turn on **Back Panel → Fascia → Hide title bars**
   to remove the caption and window buttons from both players. Drag an empty
   part of the top row to move either window. The full player keeps its resize
@@ -198,7 +202,7 @@ copies; CI runs that check on every platform.
 The [October dependency audit](docs/dependency-audit-2026-10-07.md) records the
 current package inventory, fixes, and validation limits.
 
-The patch adds a startup title bar option, preserves unchanged pixels during
+The patch adds title bar and Always on Top controls, preserves unchanged pixels during
 Windows repaints, and fixes fractional-HiDPI text rendering on Linux
 ([vercel-labs/native#156](https://github.com/vercel-labs/native/issues/156)).
 The Windows build also embeds the player icon in the executable.

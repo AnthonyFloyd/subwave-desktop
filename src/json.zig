@@ -352,6 +352,7 @@ pub const Settings = struct {
     notifyTrack: ?bool = null,
     globalShortcuts: ?bool = null,
     hideTitleBars: ?bool = null,
+    alwaysOnTop: ?bool = null,
     // Lyrics on the stage; absent = shown, as on the web. The timing nudge is
     // a whole number of milliseconds, read as a float so a hand-edited
     // fraction cannot fail the whole file.

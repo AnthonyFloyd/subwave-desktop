@@ -27,6 +27,12 @@
     <if test="{update_available}">
       <icon name="circle-dot" width="10" height="10" foreground="accent"/>
     </if>
+    <if test="{pin_offered}">
+      <stack>
+        <toggle-button icon="app:pin" label="Always on Top" selected="{always_on_top}" on-toggle="toggle_always_on_top" accent="accent" accent-foreground="accent_text"/>
+        <tooltip anchor="below">{pin_hint}</tooltip>
+      </stack>
+    </if>
     <stack>
       <button variant="ghost" icon="app:mini" label="Mini player" on-press="toggle_mini"/>
       <tooltip anchor="below">Mini player · {mini_shortcut}</tooltip>

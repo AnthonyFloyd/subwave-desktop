@@ -272,13 +272,13 @@ test "a long show and context line elide instead of pushing the masthead buttons
     var buttons: usize = 0;
     for (layout.nodes) |node| {
         const label = node.widget.semantics.label;
-        if (std.mem.eql(u8, label, "Mini player") or std.mem.eql(u8, label, "Back panel")) {
+        if (std.mem.eql(u8, label, "Mini player") or std.mem.eql(u8, label, "Back panel") or std.mem.eql(u8, label, "Always on Top")) {
             buttons += 1;
             try testing.expect(node.frame.width > 0);
             try testing.expect(node.frame.x + node.frame.width <= min_width - model.chrome_trailing + 0.5);
         }
     }
-    try testing.expectEqual(@as(usize, 2), buttons);
+    try testing.expectEqual(@as(usize, if (model.pin_offered()) 3 else 2), buttons);
 }
 
 const model_dial_stops_len = @typeInfo(@TypeOf(Model.dial_stops)).array.len;
@@ -499,6 +499,37 @@ test "lock view builds in prompt, error, and checking states" {
     var nodes: [1024]canvas.WidgetLayoutNode = undefined;
     const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, 980, 660), &nodes);
     try testing.expect(layout.nodes.len > 0);
+}
+
+test "the mini pin reflects the shared state and leaves Expand reachable at 420 points" {
+    registerAppIcons();
+    var model: Model = .{ .mini_open = true, .station_name = "An exceptionally long community radio station name", .transport = .playing, .stream_online = true };
+    for ([_]bool{ false, true }) |pinned| {
+        model.always_on_top = pinned;
+        var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        var view = try AppMarkup.init(arena, mini_markup);
+        var ui = AppUi.init(arena);
+        const tree = try ui.finalize(try view.build(&ui, &model));
+        var nodes: [256]canvas.WidgetLayoutNode = undefined;
+        const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, 420, 168), &nodes);
+        var pin = false;
+        var expand = false;
+        for (layout.nodes) |node| {
+            const label = node.widget.semantics.label;
+            if (std.mem.eql(u8, label, "Always on Top")) {
+                pin = true;
+                try testing.expectEqual(pinned, node.widget.state.selected);
+                try testing.expect(node.frame.width > 0 and node.frame.x >= 0);
+            } else if (std.mem.eql(u8, label, "Open full player")) {
+                expand = true;
+                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420.5);
+            }
+        }
+        try testing.expectEqual(model.pin_offered(), pin);
+        try testing.expect(expand);
+    }
 }
 
 test "mini view builds and lays out" {

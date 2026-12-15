@@ -19,6 +19,20 @@ partially reverted rendering call site pass as fully patched; every hunk is
 now required. `mise exec -- bash scripts/test-sdk-patches.sh` checks pristine,
 complete, partial, version-mismatched, and shifted trees in disposable copies.
 
+## Windows Always on Top
+
+The full and mini players share the optional `alwaysOnTop` preference.
+The runner reads `RunOptions.startup_always_on_top` before creating the
+main window. The scene and each new mini window use the same value.
+When the pin changes, the Windows host calls `SetWindowPos` with
+`HWND_TOPMOST` or `HWND_NOTOPMOST` for each open player, including the
+minimized full player. This preserves size, position and focus. The host
+checks `WS_EX_TOPMOST` afterward and the app logs any failure.
+
+To check, pin the full player and focus an overlapping ordinary window.
+Switch to mini, unpin, then expand and check that the other window can
+cover the player again. Repeat with hidden title bars and restart pinned.
+
 ## Windows title bar and partial repaints
 
 The host creates the main window before it loads the scene. The local

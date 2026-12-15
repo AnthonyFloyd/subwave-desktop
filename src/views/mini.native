@@ -5,12 +5,21 @@
      this window — closes the mini and restores the full player. -->
 <column grow="1">
   <row cross="center" gap="10" height="30" padding="6" window-drag="true">
-    <spacer width="66"/>
-    <text size="sm"><span weight="bold">{upper(station_name)}</span></text>
+    <if test="{pin_offered}">
+      <stack>
+        <toggle-button size="sm" icon="app:pin" label="Always on Top" selected="{always_on_top}" on-toggle="toggle_always_on_top" accent="accent" accent-foreground="accent_text"/>
+        <tooltip anchor="below">{pin_hint}</tooltip>
+      </stack>
+    </if>
+    <else>
+      <spacer width="66"/>
+    </else>
+    <row grow="1" min-width="0" cross="center">
+      <text size="sm" wrap="false" overflow="ellipsis">{upper(station_name)}</text>
+    </row>
     <if test="{live_now}">
       <text size="sm" foreground="accent">ON AIR</text>
     </if>
-    <spacer grow="1"/>
     <button variant="ghost" size="sm" icon="external-link" label="Open full player" on-press="expand_mini">EXPAND</button>
     <!-- Both edges, same rule as the masthead: the window-control cluster
          leads on macOS and trails on Windows, so EXPAND needs clearance on the

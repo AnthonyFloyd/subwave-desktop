@@ -139,16 +139,17 @@
              win->emitted_height = h;
 --- a/src/app_runner/root.zig
 +++ b/src/app_runner/root.zig
-@@ -59,6 +59,8 @@
+@@ -59,6 +59,9 @@
      default_frame: native_sdk.geometry.RectF = native_sdk.geometry.RectF.init(0, 0, 1100, 760),
      restore_state: bool = true,
      restore_policy: native_sdk.WindowRestorePolicy = .clamp_to_visible_screen,
 +    // Scene-first apps can select platform-specific chrome before host creation.
 +    startup_titlebar: ?native_sdk.WindowTitlebarStyle = null,
++    startup_always_on_top: ?bool = null,
      initial_placement: native_sdk.WindowInitialPlacement = .default,
      bridge: ?native_sdk.BridgeDispatcher = null,
      builtin_bridge: native_sdk.BridgePolicy = .{},
-@@ -129,7 +131,7 @@
+@@ -129,13 +132,13 @@
              // never flashes a blank window.
              info.main_window.default_frame = manifestShellStartupFrame(info.main_window.default_frame);
              info.main_window.restore_state = manifestShellStartupRestoreState(info.main_window.restore_state);
@@ -157,6 +158,13 @@
              info.main_window.resizable = manifestShellStartupResizable();
              info.main_window.restore_policy = manifestShellStartupRestorePolicy(info.main_window.restore_policy);
              info.main_window.initial_placement = manifestShellStartupInitialPlacement(info.main_window.initial_placement);
+             info.main_window.show = manifestShellStartupShowMode();
+             info.main_window.transparent = manifestShellStartupBool("transparent", false);
+-            info.main_window.always_on_top = manifestShellStartupBool("always_on_top", false);
++            info.main_window.always_on_top = self.startup_always_on_top orelse manifestShellStartupBool("always_on_top", false);
+             info.main_window.click_through = manifestShellStartupBool("click_through", false);
+             info.main_window.activate_on_show = manifestShellStartupBool("activate_on_show", true);
+             info.main_window.allows_fullscreen = manifestShellStartupBool("allows_fullscreen", true);
 --- a/src/platform/windows/gpu_surface_renderer.cpp
 +++ b/src/platform/windows/gpu_surface_renderer.cpp
 @@ -1197,6 +1197,8 @@
@@ -212,10 +220,23 @@
      wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
      wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
      wc.lpszClassName = L"NativeSdkWindowsHost";
-@@ -6654,5 +6665,40 @@
+@@ -6654,5 +6665,53 @@
      }
  }
 -
++
++// Change only the stacking order. In particular, do not activate or
++// restore a minimized window when the other player toggles the pin.
++int native_sdk_windows_set_always_on_top(Host *host, uint64_t window_id, int enabled) {
++    if (!host) return 0;
++    auto found = host->windows.find(window_id);
++    if (found == host->windows.end() || !found->second.hwnd) return 0;
++    Window &window = found->second;
++    if (!SetWindowPos(window.hwnd, enabled ? HWND_TOPMOST : HWND_NOTOPMOST,
++                      0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) return 0;
++    window.always_on_top = (GetWindowLongPtrW(window.hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
++    return window.always_on_top == (enabled != 0);
++}
 +
 +// Switch between standard and captionless windows without recreating the
 +// canvas or changing the client size. Inset frames have separate DWM state.

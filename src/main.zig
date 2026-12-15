@@ -43,6 +43,7 @@ const heart_icon = canvas.svg_icon.parseComptime(@embedFile("icons/heart.svg"));
 const heart_fill_icon = canvas.svg_icon.parseComptime(@embedFile("icons/heart-fill.svg"));
 const logo_icon = canvas.svg_icon.parseComptime(@embedFile("icons/subwave.svg"));
 const mini_icon = canvas.svg_icon.parseComptime(@embedFile("icons/mini.svg"));
+const pin_icon = canvas.svg_icon.parseComptime(@embedFile("icons/pin.svg"));
 const power_icon = canvas.svg_icon.parseComptime(@embedFile("icons/power.svg"));
 const radio_icon = canvas.svg_icon.parseComptime(@embedFile("icons/radio.svg"));
 const spark_icon = canvas.svg_icon.parseComptime(@embedFile("icons/spark.svg"));
@@ -55,6 +56,7 @@ pub const app_icons = [_]canvas.icons.Entry{
     .{ .name = "heart-fill", .icon = &heart_fill_icon },
     .{ .name = "logo", .icon = &logo_icon },
     .{ .name = "mini", .icon = &mini_icon },
+    .{ .name = "pin", .icon = &pin_icon },
     .{ .name = "power", .icon = &power_icon },
     .{ .name = "radio", .icon = &radio_icon },
     .{ .name = "spark", .icon = &spark_icon },
@@ -196,15 +198,27 @@ const AppEvents = struct {
     fn event(context: *anyopaque, runtime: *native_sdk.Runtime, value: native_sdk.Event) anyerror!void {
         const app: *model.App = @ptrCast(@alignCast(context));
         const was_hidden = app.model.hide_title_bars;
+        const was_pinned = app.model.always_on_top;
         if (upstream) |handler| try handler(context, runtime, value);
-        // Change the native frame only after the switch event has finished.
-        // The mini player is created from the preference each time it opens.
-        if (builtin.os.tag == .windows and was_hidden != app.model.hide_title_bars) {
+        const frame_changed = was_hidden != app.model.hide_title_bars;
+        const pin_changed = was_pinned != app.model.always_on_top;
+        if (builtin.os.tag == .windows and (frame_changed or pin_changed)) {
             const platform = runtime.options.platform;
             if (std.mem.eql(u8, platform.name, "windows")) {
                 const windows: *native_sdk.platform.windows.WindowsPlatform = @ptrCast(@alignCast(platform.context));
-                if (native_sdk_windows_set_chromeless(windows.host, app.canvas_window_id, @intFromBool(app.model.hide_title_bars)) == 0) {
+                if (frame_changed and native_sdk_windows_set_chromeless(windows.host, app.canvas_window_id, @intFromBool(app.model.hide_title_bars)) == 0) {
                     diag.print("title bar change deferred until restart", .{});
+                }
+                if (pin_changed) {
+                    // The full player remains open but minimized in mini mode.
+                    // Update both so Expand restores the chosen stacking order.
+                    var buffer: [native_sdk.platform.max_windows]native_sdk.platform.WindowInfo = undefined;
+                    for (runtime.listWindows(&buffer)) |info| {
+                        if (!info.open or (info.id != app.canvas_window_id and !std.mem.eql(u8, info.label, "mini"))) continue;
+                        if (native_sdk_windows_set_always_on_top(windows.host, info.id, @intFromBool(app.model.always_on_top)) == 0) {
+                            diag.print("could not change Always on Top for {s}", .{info.label});
+                        }
+                    }
                 }
             }
         }
@@ -212,6 +226,7 @@ const AppEvents = struct {
     }
 
     extern fn native_sdk_windows_set_chromeless(host: *anyopaque, window_id: u64, enabled: c_int) c_int;
+    extern fn native_sdk_windows_set_always_on_top(host: *anyopaque, window_id: u64, enabled: c_int) c_int;
 };
 
 fn visibilityMsg(m: *const Model, value: native_sdk.Event) ?Msg {
@@ -482,6 +497,7 @@ fn windowsFn(m: *const Model, scratch: *model.App.WindowsScratch) []const model.
             .height = 168,
             .resizable = false,
             .titlebar = if (m.hide_title_bars) .chromeless else mini_titlebar,
+            .always_on_top = m.always_on_top,
             .on_close = .mini_closed,
         };
         count += 1;
@@ -547,6 +563,7 @@ pub fn main(init: std.process.Init) !void {
     settings.resolvePath(&app_state.model, init.environ_map);
     settings.loadFromDisk(&app_state.model, init.io);
     if (app_state.model.hide_title_bars) startup_windows[0].titlebar = .chromeless;
+    startup_windows[0].always_on_top = app_state.model.always_on_top;
 
     // Diagnostics open before anything else can fail interestingly. The SDK
     // resolves the same directory for last-panic.txt, so everything a user
@@ -613,6 +630,7 @@ pub fn main(init: std.process.Init) !void {
         .icon_path = if (builtin.os.tag == .windows) "" else "assets/subwave.png",
         .default_frame = geometry.RectF.init(0, 0, window_width, window_height),
         .startup_titlebar = if (app_state.model.hide_title_bars) .chromeless else main_titlebar,
+        .startup_always_on_top = app_state.model.always_on_top,
         .restore_state = false,
         .js_window_api = false,
         .security = .{
@@ -635,8 +653,10 @@ test "Windows players default to standard captions and the mini follows the save
     const windows = windowsFn(&.{ .mini_open = true }, &scratch);
     try testing.expectEqual(@as(usize, 1), windows.len);
     try testing.expect(windows[0].titlebar == .standard);
-    const hidden = windowsFn(&.{ .mini_open = true, .hide_title_bars = true }, &scratch);
+    try testing.expect(!windows[0].always_on_top);
+    const hidden = windowsFn(&.{ .mini_open = true, .hide_title_bars = true, .always_on_top = true }, &scratch);
     try testing.expect(hidden[0].titlebar == .chromeless);
+    try testing.expect(hidden[0].always_on_top);
     try testing.expect(!hidden[0].resizable);
 }
 

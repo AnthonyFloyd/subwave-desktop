@@ -413,6 +413,7 @@ pub const Model = struct {
     sheet: Sheet = .none,
     mini_open: bool = false,
     hide_title_bars: bool = false,
+    always_on_top: bool = false,
 
     // hidden-titlebar chrome insets (macOS traffic lights lead, Windows
     // min/max/close trails)
@@ -1096,6 +1097,12 @@ pub const Model = struct {
     }
     pub fn title_bar_option(_: *const Model) bool {
         return builtin.os.tag == .windows;
+    }
+    pub fn pin_offered(_: *const Model) bool {
+        return builtin.os.tag == .windows;
+    }
+    pub fn pin_hint(self: *const Model) []const u8 {
+        return if (self.always_on_top) "Turn off Always on Top" else "Always on Top";
     }
     pub fn global_keys_offered(_: *const Model) bool {
         return global_keys_supported;
@@ -1959,6 +1966,7 @@ pub const Msg = union(enum) {
     toggle_notify,
     toggle_global_keys,
     toggle_title_bars,
+    toggle_always_on_top,
     global_key: native_sdk.EffectGlobalShortcutEvent,
     toggle_discord,
     discord_id_edit: canvas.TextInputEvent,
@@ -2481,6 +2489,7 @@ pub fn applySettingsJson(model: *Model, bytes: []const u8) void {
     if (s.notifyTrack) |v| model.notify_track = v;
     if (s.globalShortcuts) |v| model.global_keys = v and global_keys_supported;
     if (s.hideTitleBars) |v| model.hide_title_bars = v and model.title_bar_option();
+    if (s.alwaysOnTop) |v| model.always_on_top = v and model.pin_offered();
     if (s.showLyrics) |v| model.lyrics_shown = v;
     if (s.lyricsOffsetMs) |v| model.lyrics_device_offset_ms = lyrics.offsetMs(v);
     if (s.discordEnabled) |v| model.discord_enabled = v;
@@ -2524,6 +2533,7 @@ fn settingsSnapshot(model: *Model) ![]const u8 {
     try w.writeAll(",\"stationName\":");
     try std.json.Stringify.value(model.station_name, .{}, &w);
     if (model.hide_title_bars) try w.writeAll(",\"hideTitleBars\":true");
+    if (model.always_on_top) try w.writeAll(",\"alwaysOnTop\":true");
     try w.print(",\"discordEnabled\":{s},\"discordClientId\":\"{s}\",\"notifyTrack\":{s},\"globalShortcuts\":{s},\"showLyrics\":{s},\"lyricsOffsetMs\":{d},\"recents\":[", .{
         if (model.discord_enabled) "true" else "false",
         model.discord_client_id,
@@ -4662,6 +4672,11 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
             model.notify_track = !model.notify_track;
             saveSettings(model, fx);
         },
+        .toggle_always_on_top => {
+            if (!model.pin_offered()) return;
+            model.always_on_top = !model.always_on_top;
+            saveSettings(model, fx);
+        },
         .toggle_title_bars => {
             if (!model.title_bar_option()) return;
             model.hide_title_bars = !model.hide_title_bars;
@@ -6455,6 +6470,28 @@ test "trackNotification carries a stable id and the Open Player action" {
     try testing.expect(bare.title.len > 0);
     try testing.expectEqualStrings("", bare.body);
     try testing.expectEqualStrings("open-player", bare.action_command);
+}
+
+test "Always on Top follows the player, persists, and is independent of the title bar" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player };
+    applySettingsJson(&m, "{}");
+    try testing.expect(!m.always_on_top);
+    update(&m, .toggle_always_on_top, &fx);
+    try testing.expectEqual(builtin.os.tag == .windows, m.always_on_top);
+    if (builtin.os.tag != .windows) return;
+    update(&m, .toggle_title_bars, &fx);
+    update(&m, .toggle_mini, &fx);
+    try testing.expect(m.mini_open and m.always_on_top);
+    var restored: Model = .{};
+    applySettingsJson(&restored, try settingsSnapshot(&m));
+    try testing.expect(restored.always_on_top and restored.hide_title_bars);
+    update(&m, .toggle_always_on_top, &fx);
+    update(&m, .expand_mini, &fx);
+    try testing.expect(!m.mini_open and !m.always_on_top and m.hide_title_bars);
+    try testing.expect(std.mem.indexOf(u8, try settingsSnapshot(&m), "\"alwaysOnTop\":true") == null);
 }
 
 test "title bars default to visible and the Windows preference survives a settings round trip" {
