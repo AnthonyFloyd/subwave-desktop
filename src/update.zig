@@ -8,7 +8,7 @@ const links = @import("links.zig");
 
 pub const version = "0.12.0";
 
-pub const release_api_url = "https://api.github.com/repos/getsubwave/subwave-desktop/releases/latest";
+pub const release_api_url = "https://api.github.com/repos/" ++ links.release_repo ++ "/releases/latest";
 /// The static releases/latest page always shows the newest build, so the
 /// Model never stores a per-release URL — see `links.zig` for the opener.
 pub const release_page_url = links.release_page;

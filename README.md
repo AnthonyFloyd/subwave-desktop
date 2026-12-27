@@ -1,12 +1,19 @@
 # subwave-desktop
 
-A native desktop player for the [SUB/WAVE](https://www.getsubwave.com) internet
-radio station, built on the **Vercel Native SDK** — declarative `.native` markup
-+ Zig logic, drawn by the SDK's own engine (no browser, no WebView). Separate
-repo from the main `subwave` monorepo; it tracks the same station HTTP API.
-MIT licensed; [prebuilt downloads for macOS, Windows and
-Linux](https://github.com/getsubwave/subwave-desktop/releases/latest) are on
-the releases page.
+**This fork is a desktop player for listeners.** Tune in to an existing
+[SUB/WAVE](https://www.getsubwave.com) station, follow the show, read lyrics
+and request music. Playback reliability, accessible controls and the listening
+experience guide which [upstream features we track](docs/feature-parity.md).
+
+Station administration belongs in the station's own tools. Studio, broadcasting,
+hosting, library management and editing the on-air queue are out of scope.
+The existing **Never play again** action is a narrow exception. Using it
+requires operator pairing and explicit confirmation because it affects
+everyone. Listening never requires operator access.
+
+This MIT-licensed fork continues the public 0.12 player with Zig and the
+Vercel Native SDK. See [fork releases](https://github.com/AnthonyFloyd/subwave-desktop/releases)
+for published builds or [build from source](#build--run).
 
 ![The SUB/WAVE desktop player on the BOOTH stop: now playing with cover art and
 track metadata on the left, the booth feed of DJ picks, voice lines and played
@@ -15,11 +22,11 @@ bottom.](docs/images/player-booth.png)
 
 ## Install on Linux
 
-Each [release](https://github.com/getsubwave/subwave-desktop/releases/latest)
-carries an x64 package per distro family. They need GTK 4.12 or newer, which
-means Debian 13+, Ubuntu 24.04+ and any current Fedora, openSUSE or Arch.
-Download the one for your distro and install it with the system package
-manager, which pulls in the dependencies and adds the menu entry:
+Look for an x64 package for your distribution on the
+[fork releases page](https://github.com/AnthonyFloyd/subwave-desktop/releases).
+Packages require GTK 4.12 or newer, available on Debian 13+, Ubuntu 24.04+
+and current Fedora, openSUSE and Arch. When a package is available, install
+it with your system package manager to get the dependencies and menu entry.
 
 ```bash
 sudo apt install ./SUBWAVE-Player-<version>-linux-x64.deb            # Debian, Ubuntu, Mint, Pop!_OS
@@ -44,9 +51,10 @@ download — the app tells you when one is out. (An AUR package,
   **Listener-selectable format:** MP3 is the universal floor; AAC / Opus / FLAC
   mounts appear in the back panel's SIGNAL row when the station advertises
   them *and* the platform can decode them (see Codecs below).
-- **Update notice** — a daily GitHub Releases poll; a newer version lights a
-  SERVICE row in the back panel (and a dot by the settings button) that opens
-  the release page in the browser. No auto-install.
+- **Update notice** — GitHub builds check this fork at startup and daily.
+  A newer stable release adds a dot to the toolbar and an **Update available**
+  row under **Service** that opens the fork's latest release in your browser.
+  With no releases published the player stays quiet. Installation is manual.
 - **Now playing** — 5 s poll of `/api/now-playing` + `/api/state` +
   `/api/session`: title, artist, album, year, genre, BPM, key, moods, energy,
   LLM-token ticker, DJ, active show, listeners, elapsed, and the masthead

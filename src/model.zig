@@ -7110,6 +7110,13 @@ test "update check: newer tag arms the notice, older clears it, failures keep st
     defer fx.deinit();
     fx.executor = .fake;
     var m: Model = .{};
+    // A fork without a published release gets a 404. Stay quiet until a
+    // newer release is available, without looking up a different repository.
+    update(&m, .{ .got_update = .{ .key = keys.fetch_update, .outcome = .ok, .status = 404, .body = "{}" } }, &fx);
+    try testing.expect(!m.update_available());
+    for (0..fx.pendingFetchCount()) |i| {
+        try testing.expect(fx.pendingFetchAt(i).?.key != keys.fetch_update);
+    }
     // Newer release arms.
     update(&m, .{ .got_update = .{ .key = keys.fetch_update, .outcome = .ok, .status = 200, .body = "{\"tag_name\":\"v99.0.0\"}" } }, &fx);
     try testing.expectEqualStrings("v99.0.0", m.update_tag);
@@ -7125,7 +7132,7 @@ test "update check: newer tag arms the notice, older clears it, failures keep st
     try testing.expect(m.update_available());
 }
 
-test "a store build never polls GitHub for releases" {
+test "GitHub builds poll the player fork and store builds skip release checks" {
     inline for (.{ true, false }) |checks| {
         var fx = Effects.init(testing.allocator);
         defer fx.deinit();
@@ -7137,7 +7144,11 @@ test "a store build never polls GitHub for releases" {
         boot(&m, &fx);
         var fetched = false;
         for (0..fx.pendingFetchCount()) |i| {
-            if (fx.pendingFetchAt(i).?.key == keys.fetch_update) fetched = true;
+            const request = fx.pendingFetchAt(i).?;
+            if (request.key == keys.fetch_update) {
+                try testing.expectEqualStrings("https://api.github.com/repos/AnthonyFloyd/subwave-desktop/releases/latest", request.url);
+                fetched = true;
+            }
         }
         try testing.expectEqual(checks, fetched);
         try testing.expectEqual(checks, timerInterval(&fx, keys.update_timer) != null);
@@ -7176,6 +7187,8 @@ test "open_release spawns the opener once until it exits" {
     update(&m, .open_release, &fx);
     try testing.expectEqual(@as(usize, 1), fx.pendingSpawnCount());
     try testing.expect(m.opener_inflight);
+    const argv = fx.pendingSpawnAt(0).?.argv;
+    try testing.expectEqualStrings("https://github.com/AnthonyFloyd/subwave-desktop/releases/latest", argv[argv.len - 1]);
     // Second click while the opener lives: no second spawn.
     update(&m, .open_release, &fx);
     try testing.expectEqual(@as(usize, 1), fx.pendingSpawnCount());

@@ -7,7 +7,10 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-pub const release_page = "https://github.com/getsubwave/subwave-desktop/releases/latest";
+// The upstream release feed ships a different application. Keep the notice
+// and its browser destination on the same fork.
+pub const release_repo = "AnthonyFloyd/subwave-desktop";
+pub const release_page = "https://github.com/" ++ release_repo ++ "/releases/latest";
 pub const support = "https://ko-fi.com/pklair";
 
 /// argv that hands `url` to whatever the desktop calls a browser.
