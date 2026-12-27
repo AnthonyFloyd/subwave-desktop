@@ -15,6 +15,10 @@ This MIT-licensed fork continues the public 0.12 player with Zig and the
 Vercel Native SDK. See [fork releases](https://github.com/AnthonyFloyd/subwave-desktop/releases)
 for published builds or [build from source](#build--run).
 
+New listeners can follow the [first-run guide](docs/product-specs/new-user-onboarding.md).
+Contributors and coding agents can start with [AGENTS.md](AGENTS.md) and the
+[documentation map](docs/README.md) for architecture, testing and maintenance.
+
 ![The SUB/WAVE desktop player on the BOOTH stop: now playing with cover art and
 track metadata on the left, the booth feed of DJ picks, voice lines and played
 tracks on the right, and the live FFT spectrum along the
@@ -110,7 +114,8 @@ download — the app tells you when one is out. (An AUR package,
   a four-step health check before tuning.
 - **Station switcher** — Cmd/Ctrl+K sidebar: persisted recents (MRU, 8) plus
   the community directory (`getsubwave.com/stations.json`). A
-  `SUBWAVE_STATION_URL` env var overrides the persisted station.
+  `SUBWAVE_STATION_URL` env var overrides the station at startup and can
+  become the saved station on the next settings write.
 - **Section dial** — a segmented tab strip of five stops (keys 1–5) sharing one
   track, the active stop filled with the station accent: station guide (`/api/schedule`
   show list + 7×24 week grid with day tabs), timeline (up next + history), the
@@ -170,9 +175,9 @@ download — the app tells you when one is out. (An AUR package,
 - **Private stations** — when `/api/state` reports a privacy lock
   (`privatePlayer` / `listenerAuth`), a members-only gate replaces the player
   until the shared station password validates against `POST /api/station-auth`
-  (fails closed); once accepted it persists in settings.json and rides the
-  stream URL as `?auth=` for Icecast listener auth. Switching stations forgets
-  it. Mirrors the web player's StationGate.
+  (fails closed). The player remembers passwords per station and can send
+  them as `?auth=` for Icecast listener auth. Linux and vault failures can
+  leave passwords in plaintext in `settings.json`. See [security](SECURITY.md).
 - **Settings persistence** — volume / theme override / stream format / station
   (+ name) / recents / notification opt-in / lyrics shown + device timing
   survive restarts (`settings.json` in
@@ -199,12 +204,12 @@ src/
   stream_format.zig     format ↔ mount table + platform decode gate + tests
   lyrics.zig            one track's lyrics answer, line pacing, retry + timing (pure) + tests
   views.zig             view registry; composes the markup fragments
-  views/*.native        onboarding, mini, player-top/-sidebar/-stage/-panel/-deck/-sheets
+  views/*.native        onboarding, lock, mini, player-top/-sidebar/-stage/-panel/-deck/-sheets
   icons/*.svg           app icons, registered at boot as icon="app:<name>"
   tests.zig             view build/layout contract + the pure modules' unit tests
 ```
 
-The player runs entirely through the SDK **effects channel** (`.update_fx`):
+The player uses the SDK **effects channel** (`.update_fx`) for runtime work:
 timers drive polling, `fx.fetch` does HTTP, results return as typed Msgs, and
 `fx.playAudio`/`fx.loadImage` handle audio + cover art. Every player view is
 markup — `views.zig` only composes the fragments, deciding which conditional
@@ -354,6 +359,11 @@ than relying on ICY in-stream metadata).
 
 ## Shipping checklist
 
+**Before publishing from this fork**, check the [release targets](OPERATIONS.md#packaging-and-release-targets).
+The inherited `scripts/make-release.sh` assumes `origin/main` and
+`scripts/setup-macos-signing.sh` targets upstream for secrets. Leave both
+unused until their targets are corrected.
+
 All seven artifacts are built by CI. Publishing a GitHub release fires
 `release: published`, and one workflow per platform builds, verifies and
 uploads its asset onto that release (the macOS workflow is a two-leg matrix,
@@ -416,12 +426,9 @@ pixelated text. `windows-latest` because building there means the app is
 actually launched on Windows under `-Dautomation=true` rather than
 cross-compiled and hoped for.
 
-`./scripts/make-release.sh` is the way to cut one. It builds nothing itself:
-it checks that main is clean, in sync, on an unused tag and **already green in
-CI on that exact commit**, then creates the release and follows the three runs
-until every asset is attached (seven in all — the macOS run uploads two DMGs,
-the Linux run a tarball, a `.deb`, an `.rpm` and a pacman package).
-Since nothing is built locally, a release can be cut from any machine.
+Verify the fork's main commit is green in CI and the intended release tag
+is unused. After publishing, follow the three workflow runs until all seven
+assets are attached.
 
 Every push to main and every pull request also runs `native check`, `native
 test` and `native build` on every release platform, both macOS CPU flavors
@@ -433,12 +440,8 @@ cross-compiling never runs the target's suite.
 Linux reach: Ubuntu 24.04+, Fedora 40+, Arch. **Not** Ubuntu 22.04 or
 Debian 12 (glibc 2.35/2.36) — those build from source.
 
-The macOS legs are ad-hoc signed again for now. Developer ID signing and
-notarization (#50) went back out until the repository secrets exist: once
-`scripts/setup-macos-signing.sh` has created them, revert the commit that
-restored the ad-hoc `release-macos.yml`, then prove it with
-`gh workflow run release-macos.yml -f tag=vX.Y.Z -f dry_run=true` before the
-next release. The wizard's own dry-run step needs that workflow back first.
+The macOS builds use ad hoc signing. Developer ID signing and notarization
+would require fork-specific secrets and workflow changes.
 
 Not yet done for release: auto-update (out of scope v1), and crash reporting
 beyond the SDK's panic capture.
