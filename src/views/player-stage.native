@@ -72,6 +72,14 @@
             <tooltip anchor="above">{like_hint} · L</tooltip>
           </stack>
         </if>
+        <if test="{can_block}">
+          <stack>
+            <row cross="center" on-press="open_block" label="Never play again">
+              <icon name="app:thumbs-down" width="15" height="15" foreground="text_muted"/>
+            </row>
+            <tooltip anchor="above">Never play again</tooltip>
+          </stack>
+        </if>
         <!-- Only while the station has its Lyrics panel on: the switch is
              the operator's, and this is the listener's choice within it. -->
         <if test="{lyrics_enabled}">

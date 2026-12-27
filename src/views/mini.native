@@ -30,7 +30,7 @@
          trailing side too. Zero on macOS, so this costs nothing there. -->
     <spacer width="{chrome_trailing}"/>
   </row>
-  <row gap="12" cross="center" padding="10" grow="1">
+  <row gap="6" cross="center" padding="10" grow="1">
     <!-- `card` stretches to fill the row, which crushed the text column to a
          single glyph wide; a `panel` hugs its explicitly-sized child the way
          the LIVE stage's sleeve does. -->
@@ -70,6 +70,12 @@
           <button variant="ghost" size="sm" icon="app:heart" label="Like this track" on-press="press_like"/>
         </else>
         <tooltip anchor="below">{like_hint} · L</tooltip>
+      </stack>
+    </if>
+    <if test="{can_block}">
+      <stack>
+        <button variant="ghost" size="sm" icon="app:thumbs-down" label="Never play again" on-press="open_block"/>
+        <tooltip anchor="below">Never play again</tooltip>
       </stack>
     </if>
     <stack>

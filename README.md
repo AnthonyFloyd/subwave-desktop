@@ -55,6 +55,25 @@ download — the app tells you when one is out. (An AUR package,
   loop thread into the stage's square record sleeve (initials placeholder while
   it loads), keeping a disk cache under the OS caches dir so a track that aired
   recently comes back without touching the network.
+- **Never play again** — press the thumbs-down beside the heart for a song
+  with a library ID. The mini player opens the full player for confirmation.
+  Choose the song, album or artist, then **Block** or **Block and Skip**.
+  The block applies to everyone, including listener requests. Undo it in
+  **Admin → Library → Blocked**. Skip targets only the original song and
+  runs after the station confirms the block. Audio already buffered may play out.
+
+  To pair over HTTPS, press the thumbs-down or open **Back Panel → Integrations
+  → Station pairing**. Use **Copy admin link** to reach **Admin → Connect →
+  Access** in your browser. Under **Pair a device**, select **admin** and
+  choose **Make a pairing code**. Enter the six digits in the player within
+  five minutes. Sub/Wave 1.36 requires full admin privileges for blocklist
+  changes. Only pair a trusted computer. The player never needs your admin
+  password.
+
+  Windows and macOS save the token per station in the OS credential vault.
+  Linux and unavailable vaults use memory only, until you switch stations
+  or quit. **Forget pairing** removes the local token. Revoke **SUB/WAVE
+  Desktop** under **Access → Paired devices** to withdraw access on the server.
 - **Synced lyrics** — when the station has its Lyrics panel on (`/api/state`
   carries `lyrics.enabled`), the LIVE stage shows the lyrics of the track you
   are hearing from `/api/lyrics/current?songId=`: the line just sung, the line

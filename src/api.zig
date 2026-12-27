@@ -51,6 +51,23 @@ pub fn beacon(buf: []u8, base: []const u8) ![]const u8 {
 pub fn like(buf: []u8, base: []const u8) ![]const u8 {
     return build(buf, base, "/api/like");
 }
+
+// Privileged requests always carry a JSON body. The SDK does not follow
+// redirects for these POSTs, keeping the code and bearer on this station.
+pub const OperatorAction = enum { pair, block, skip };
+pub fn pairingPage(buf: []u8, base: []const u8) ![]const u8 {
+    return build(buf, base, "/admin/connect?tab=access");
+}
+
+pub fn operatorUrl(buf: []u8, base: []const u8, action: OperatorAction) ![]const u8 {
+    if (!std.mem.startsWith(u8, base, "https://")) return error.InsecureStation;
+    return build(buf, base, switch (action) {
+        .pair => "/api/pair",
+        .block => "/api/library/blocklist",
+        .skip => "/api/dj/skip",
+    });
+}
+
 // POST {password} — the private-station gate. Fails CLOSED whenever either
 // privacy lock is on; the fail-open /listener-auth Icecast callback must
 // never be used for validation (see the web's lib/stationAuth.ts).

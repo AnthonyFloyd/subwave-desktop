@@ -99,6 +99,7 @@ test "player fragments build and lay out (every panel + sheets)" {
         var loaded: Model = model;
         loaded.cover_id = 1000;
         loaded.like_available = true;
+        loaded.heard_song = "track-1";
         loaded.like_liked = true;
         loaded.like_count = 42;
         loaded.llm_tokens = 1_234_567;
@@ -529,6 +530,8 @@ test "lock view builds in prompt, error, and checking states" {
 test "the mini pin reflects the shared state and leaves Expand and Close reachable at 420 points" {
     registerAppIcons();
     var model: Model = .{ .phase = .player, .mini_open = true, .station_name = "An exceptionally long community radio station name", .transport = .playing, .stream_online = true };
+    model.like_available = true;
+    model.heard_song = "song1";
     for ([_]bool{ false, true }) |pinned| {
         model.always_on_top = pinned;
         var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
@@ -542,6 +545,7 @@ test "the mini pin reflects the shared state and leaves Expand and Close reachab
         var pin = false;
         var expand = false;
         var close = false;
+        var thumbs_down = false;
         for (layout.nodes) |node| {
             const label = node.widget.semantics.label;
             if (std.mem.eql(u8, label, "Always on Top")) {
@@ -559,11 +563,49 @@ test "the mini pin reflects the shared state and leaves Expand and Close reachab
                 close = true;
                 try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420.5);
                 try expectCloseButton(&model, tree, node.widget);
+            } else if (std.mem.eql(u8, label, "Never play again")) {
+                thumbs_down = true;
+                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420.5);
             }
         }
         try testing.expectEqual(model.pin_offered(), pin);
         try testing.expect(expand);
         try testing.expect(close);
+        try testing.expect(thumbs_down);
+    }
+}
+
+test "station pairing, block choices, confirmation and result lay out at the minimum size" {
+    registerAppIcons();
+    var m: Model = .{ .phase = .player, .sheet = .never_play, .heard_song = "track-1", .base = "https://station.community-radio.example.org" };
+    const op = &m.operator_session;
+    for (0..6) |page| {
+        switch (page) {
+            0 => op.code.set("012345"),
+            1 => op.token.set("test-device"),
+            2 => {
+                op.target.id.set(m.heard_song);
+                op.target.title.set("A long song title that needs room to elide without moving the chevron");
+                op.target.album.set("An extended edition of a rather long album name");
+                op.target.artist.set("Artist");
+            },
+            3 => op.kind = .album,
+            4 => m.heard_song = "track-2",
+            5 => op.done = true,
+            else => unreachable,
+        }
+        var state = std.heap.ArenaAllocator.init(testing.allocator);
+        defer state.deinit();
+        const arena = state.allocator();
+        var view = try AppMarkup.init(arena, player_sheets_markup);
+        var ui = AppUi.init(arena);
+        const tree = try ui.finalize(try view.build(&ui, &m));
+        var nodes: [512]canvas.WidgetLayoutNode = undefined;
+        const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, 880, 560), &nodes);
+        try testing.expect(layout.nodes.len > 1);
+        // A sheet is only a third of the window. In particular the admin
+        // link and close buttons must stay inside the right edge.
+        for (layout.nodes) |node| try testing.expect(node.frame.x + node.frame.width <= 880.5);
     }
 }
 
@@ -575,6 +617,7 @@ test "mini view builds and lays out" {
     try buildAndLayout(arena_state.allocator(), mini_markup, &model, 420, 168);
     // Both heart branches of the transport row.
     model.like_available = true;
+    model.heard_song = "track-1";
     var arena2 = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena2.deinit();
     try buildAndLayout(arena2.allocator(), mini_markup, &model, 420, 168);
@@ -643,6 +686,7 @@ test "lyrics fit the LIVE stage from the minimum window up" {
             model.booth_line = "Talking over the intro";
             model.stream_failed = true; // the state line, the tallest the column gets
             model.like_available = true;
+            model.heard_song = "s1";
             model.track_lyrics.begin("s1");
             if (std.mem.eql(u8, case, "plain")) {
                 _ = model.track_lyrics.accept(.{ .songId = "s1", .synced = false, .lines = &plain });

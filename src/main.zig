@@ -41,6 +41,7 @@ const captions_off_icon = canvas.svg_icon.parseComptime(@embedFile("icons/captio
 const disc_icon = canvas.svg_icon.parseComptime(@embedFile("icons/disc.svg"));
 const heart_icon = canvas.svg_icon.parseComptime(@embedFile("icons/heart.svg"));
 const heart_fill_icon = canvas.svg_icon.parseComptime(@embedFile("icons/heart-fill.svg"));
+const thumbs_down_icon = canvas.svg_icon.parseComptime(@embedFile("icons/thumbs-down.svg"));
 const logo_icon = canvas.svg_icon.parseComptime(@embedFile("icons/subwave.svg"));
 const mini_icon = canvas.svg_icon.parseComptime(@embedFile("icons/mini.svg"));
 const pin_icon = canvas.svg_icon.parseComptime(@embedFile("icons/pin.svg"));
@@ -54,6 +55,7 @@ pub const app_icons = [_]canvas.icons.Entry{
     .{ .name = "disc", .icon = &disc_icon },
     .{ .name = "heart", .icon = &heart_icon },
     .{ .name = "heart-fill", .icon = &heart_fill_icon },
+    .{ .name = "thumbs-down", .icon = &thumbs_down_icon },
     .{ .name = "logo", .icon = &logo_icon },
     .{ .name = "mini", .icon = &mini_icon },
     .{ .name = "pin", .icon = &pin_icon },

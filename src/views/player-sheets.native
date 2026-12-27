@@ -156,6 +156,15 @@
               </row>
             </if>
             <use template="section-label" title="INTEGRATIONS"/>
+            <row on-press="open_pairing" main="space_between" cross="center" padding="10" label="Station pairing">
+              <row gap="10" cross="center">
+                <icon name="app:thumbs-down" width="16" height="16" foreground="text_muted"/>
+                <text>Station pairing</text>
+              </row>
+              <row gap="6" cross="center">
+                <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
+              </row>
+            </row>
             <row on-press="open_discord" main="space_between" cross="center" padding="10" label="Discord Rich Presence">
               <row gap="10" cross="center">
                 <icon name="app:radio" width="16" height="16" foreground="text_muted"/>
@@ -392,4 +401,109 @@
     </sheet>
   </if>
 
+  <if test="{sheet_block}">
+    <sheet label="Never play again" height="420" on-dismiss="close_sheet">
+      <column grow="1">
+        <if test="{block_target}">
+          <use template="sheet-head" title="Never play again"/>
+        </if>
+        <else>
+          <use template="leaf-sheet-head" title="Pairing"/>
+        </else>
+        <separator/>
+        <scroll grow="1">
+          <column gap="12" padding="12">
+            <row gap="8" cross="center">
+              <icon name="app:thumbs-down" width="16" height="16" foreground="accent"/>
+              <column grow="1" min-width="0">
+                <text size="sm" foreground="text_muted" wrap="true">{base_display}</text>
+              </column>
+            </row>
+            <if test="{operator_secure}">
+              <if test="{operator_busy}">
+                <row cross="center" gap="10">
+                  <spinner/>
+                  <text>{operator_status}</text>
+                </row>
+              </if>
+              <else>
+                <if test="{operator_paired}">
+                  <if test="{block_target}">
+                    <if test="{block_done}">
+                      <text wrap="true">{block_confirm}</text>
+                      <text foreground="accent" wrap="true">{operator_status}</text>
+                      <text size="sm" foreground="text_muted">Undo in Admin → Library → Blocked.</text>
+                      <button variant="primary" on-press="close_sheet">Done</button>
+                    </if>
+                    <else>
+                      <if test="{block_chosen}">
+                        <text wrap="true">{block_confirm}</text>
+                        <text size="sm" foreground="text_muted" wrap="true">This also blocks listener requests. Undo in Admin → Library → Blocked.</text>
+                        <if test="{block_changed}">
+                          <text size="sm" foreground="accent" wrap="true">The song changed. You can still block your original selection.</text>
+                        </if>
+                        <row gap="10" cross="center">
+                          <button variant="primary" on-press="confirm_block">Block</button>
+                          <button variant="outline" disabled="{block_changed}" on-press="block_and_skip">Block and Skip</button>
+                          <button variant="ghost" on-press="cancel_choice">Back</button>
+                        </row>
+                      </if>
+                      <else>
+                        <text size="sm" foreground="text_muted" wrap="true">Choose what to block for everyone on this station. You’ll confirm before anything changes.</text>
+                        <row gap="10" cross="center" on-press="choose_song" padding="8" label="Never play this song again">
+                          <column gap="4" grow="1" min-width="0">
+                            <text>Never play this song again</text>
+                            <text size="sm" foreground="text_muted" overflow="ellipsis" wrap="false">{block_title}</text>
+                          </column>
+                          <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
+                        </row>
+                        <separator/>
+                        <row gap="10" cross="center" on-press="choose_album" padding="8" label="Never play this album again">
+                          <column gap="4" grow="1" min-width="0">
+                            <text>Never play this album again</text>
+                            <text size="sm" foreground="text_muted" overflow="ellipsis" wrap="false">{block_album}</text>
+                          </column>
+                          <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
+                        </row>
+                        <separator/>
+                        <row gap="10" cross="center" on-press="choose_artist" padding="8" label="Never play this artist again">
+                          <column gap="4" grow="1" min-width="0">
+                            <text>Never play this artist again</text>
+                            <text size="sm" foreground="text_muted" overflow="ellipsis" wrap="false">{block_artist}</text>
+                          </column>
+                          <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
+                        </row>
+                      </else>
+                      <text size="sm" foreground="text_muted" wrap="true">{operator_status}</text>
+                    </else>
+                  </if>
+                  <else>
+                    <text>Paired as SUB/WAVE Desktop</text>
+                    <text size="sm" foreground="text_muted" wrap="true">Use the thumbs-down beside the heart to block a song, album or artist. To revoke admin access, remove this device in Admin → Connect → Access → Paired devices.</text>
+                    <text size="sm" foreground="text_muted" wrap="true">{operator_status}</text>
+                    <button variant="outline" icon="copy" on-press="copy_pairing_link">Copy admin link</button>
+                    <button variant="ghost" on-press="forget_pairing">Forget pairing on this computer</button>
+                  </else>
+                </if>
+                <else>
+                  <text><span weight="bold">Pair this player with your station</span></text>
+                  <text wrap="true">Open Admin → Connect → Access. Under Pair a device, select admin and choose Make a pairing code.</text>
+                  <button variant="outline" size="sm" icon="copy" on-press="copy_pairing_link">Copy admin link</button>
+                  <text size="sm" foreground="text_muted" wrap="true">This grants full station admin access. Only pair on a trusted computer. The six-digit code works once and expires in five minutes.</text>
+                  <row gap="10" cross="center">
+                    <input text="{pair_code}" placeholder="Six-digit code" label="Station pairing code" grow="1" on-input="edit_pair_code" on-submit="submit_pair_code"/>
+                    <button variant="primary" on-press="submit_pair_code">Pair device</button>
+                  </row>
+                  <text size="sm" foreground="accent" wrap="true">{operator_status}</text>
+                </else>
+              </else>
+            </if>
+            <else>
+              <text wrap="true">Connect to this station over HTTPS to pair and manage its blocklist.</text>
+            </else>
+          </column>
+        </scroll>
+      </column>
+    </sheet>
+  </if>
 </column>

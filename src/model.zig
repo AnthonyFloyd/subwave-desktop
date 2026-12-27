@@ -7,6 +7,7 @@ const builtin = @import("builtin");
 const native_sdk = @import("native_sdk");
 const canvas = native_sdk.canvas;
 const api = @import("api.zig");
+const operator = @import("operator.zig");
 const json = @import("json.zig");
 const color = @import("color.zig");
 const spectrum = @import("spectrum.zig");
@@ -99,6 +100,7 @@ pub const keys = struct {
     // One key per cache slot; only three probes run at once.
     pub const directory_status_base: u64 = 83; // 83–99 inclusive
 
+    // operator.Session rotates requests and vault operations through 100–999.
     // Cover art loads through `fx.loadImage`, where the ImageId IS the effect
     // key — so the id counter has to start clear of every key above or a cover
     // load and, say, the now-playing poll would collide on one key. 1000 leaves
@@ -159,7 +161,7 @@ pub const Phase = enum { onboarding, player };
 pub const Tab = enum { schedule, timeline, live, booth, request };
 
 /// Back-panel popover stack (none = closed).
-pub const Sheet = enum { none, panel, sleep, themes, format, discord };
+pub const Sheet = enum { none, panel, sleep, themes, format, discord, never_play };
 
 pub const BoothFilter = enum { all, dj, tracks };
 
@@ -411,6 +413,7 @@ pub const Model = struct {
     active_tab: Tab = .live,
     sidebar_open: bool = false,
     sheet: Sheet = .none,
+    operator_session: operator.Session = .{},
     mini_open: bool = false,
     hide_title_bars: bool = false,
     always_on_top: bool = false,
@@ -1649,6 +1652,57 @@ pub const Model = struct {
     }
 
     // One-word transport status (tray + status assertions).
+    pub fn can_block(self: *const Model) bool {
+        // A full id buffer might be a truncated id. Never block a prefix.
+        return self.heard_song.len > 0 and self.heard_song.len < self.heard_song_buf.len;
+    }
+    pub fn sheet_block(self: *const Model) bool {
+        return self.sheet == .never_play;
+    }
+    pub fn operator_secure(self: *const Model) bool {
+        return std.mem.startsWith(u8, self.base, "https://");
+    }
+    pub fn operator_busy(self: *const Model) bool {
+        return self.operator_session.busy();
+    }
+    pub fn operator_paired(self: *const Model) bool {
+        return self.operator_session.paired();
+    }
+    pub fn operator_status(self: *const Model) []const u8 {
+        return self.operator_session.status;
+    }
+    pub fn pair_code(self: *const Model) []const u8 {
+        return self.operator_session.code.text();
+    }
+    pub fn block_target(self: *const Model) bool {
+        return self.operator_session.target.id.len != 0;
+    }
+    pub fn block_title(self: *const Model) []const u8 {
+        return self.operator_session.target.title.slice();
+    }
+    pub fn block_album(self: *const Model) []const u8 {
+        return self.operator_session.target.album.slice();
+    }
+    pub fn block_artist(self: *const Model) []const u8 {
+        return self.operator_session.target.artist.slice();
+    }
+    pub fn block_chosen(self: *const Model) bool {
+        return self.operator_session.kind != null;
+    }
+    pub fn block_done(self: *const Model) bool {
+        return self.operator_session.done;
+    }
+    pub fn block_changed(self: *const Model) bool {
+        return !std.mem.eql(u8, self.heard_song, self.operator_session.target.id.slice());
+    }
+    pub fn block_confirm(self: *const Model, arena: std.mem.Allocator) []const u8 {
+        const kind = self.operator_session.kind orelse return "";
+        if (self.block_done()) return self.operator_session.target.name(kind);
+        return std.fmt.allocPrint(arena, "Block {s} “{s}” for everyone on this station?", .{
+            if (kind == .track) "song" else @tagName(kind), self.operator_session.target.name(kind),
+        }) catch "";
+    }
+
     // ----------------------------------------------------------------- like
     pub fn like_count_str(self: *const Model, arena: std.mem.Allocator) []const u8 {
         if (self.like_count == 0) return "";
@@ -1740,6 +1794,7 @@ pub const Model = struct {
     // Names read/dispatched only by update/fx (never bound in markup) — opt out
     // of the dead-state lint.
     pub const view_unbound = .{
+        "operator_session",
         "timezone_store", "station_locale", "station_offset_minutes", "station_clock", "station_second_timer_active",
         "station_day", "now_show", "day_picked", "slot_topic_open", "slot_host_open",
         "now_topic_open", "now_host_open", "host_id_store", "host_id",
@@ -1975,6 +2030,20 @@ pub const Msg = union(enum) {
 
     // listener like (stage heart / mini heart / L key)
     press_like,
+    open_block,
+    open_pairing,
+    copy_pairing_link,
+    edit_pair_code: canvas.TextInputEvent,
+    submit_pair_code,
+    forget_pairing,
+    operator_vault: native_sdk.EffectCredentialsResult,
+    operator_reply: native_sdk.EffectResponse,
+    choose_song,
+    choose_album,
+    choose_artist,
+    cancel_choice,
+    confirm_block,
+    block_and_skip,
 
     // lyrics: show or hide them (stage button / back panel / Y key), and
     // nudge this device's timing (back panel)
@@ -2010,7 +2079,7 @@ pub const Msg = union(enum) {
         "got_state",     "got_themes",     "got_cover",   "got_session",
         "got_reqpost",   "got_reqstat",    "got_health",  "got_dj",
         "got_directory", "got_beacon",     "got_ob_health", "got_ob_dj",
-        "got_like_status", "got_like_post",
+        "got_like_status", "got_like_post", "operator_reply", "operator_vault",
         "got_lyrics",    "tick_lyrics",    "tick_lyrics_linger", "tick_copied", "global_key",
         "audio_event",   "saved",          "got_schedule", "tick_save",
         "chrome_changed", "toggle_play",   "vol_up",      "vol_down",
@@ -2978,6 +3047,8 @@ fn loadPersonas(model: *Model, fx: *Effects) void {
 // nothing left over from the old one. `url` must already be normalized into
 // model.base by the caller.
 fn retune(model: *Model, fx: *Effects) void {
+    model.operator_session.reset(fx);
+    if (model.sheet_block()) model.sheet = .none;
     fx.cancel(model.listener_np_key);
     fx.cancel(model.listener_state_key);
     fx.cancel(model.listener_session_key);
@@ -3451,6 +3522,10 @@ pub fn boot(model: *Model, fx: *Effects) void {
 
 // ---------------------------------------------------------------- update
 pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
+    const op = &model.operator_session;
+    defer if (!model.sheet_block()) {
+        op.code.clear();
+    };
     defer syncPolling(model, fx);
     defer syncDirectoryStatus(model, fx, false);
     defer syncLyrics(model, fx);
@@ -4540,6 +4615,60 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
                 syncDirectoryStatus(model, fx, true);
             }
         },
+        .open_block, .open_pairing => {
+            if (model.phase != .player or model.station_locked()) return;
+            if (msg == .open_block and !model.can_block()) return;
+            if (model.mini_open) showFullPlayer(model, fx);
+            model.sheet = .never_play;
+            if (op.busy()) return;
+            op.open(model.base, model.use_secure_credentials, fx);
+            if (msg == .open_block) {
+                op.target.id.set(model.heard_song);
+                op.target.title.set(model.title);
+                op.target.artist.set(model.artist);
+                op.target.album.set(model.album);
+            }
+        },
+        .operator_vault => |r| op.vaultResult(r),
+        .operator_reply => |r| op.reply(model.base, if (model.station_locked()) "" else model.heard_song, r, fx),
+        .copy_pairing_link => {
+            if (!model.sheet_block() or model.station_locked() or !model.operator_secure() or op.busy()) return;
+            var buf: [256]u8 = undefined;
+            const page = api.pairingPage(&buf, model.base) catch return;
+            fx.writeClipboard(.{ .key = keys.copy_clipboard, .text = page });
+            op.status = "Admin link copied. Paste it into your browser.";
+        },
+        .edit_pair_code, .submit_pair_code, .forget_pairing, .choose_song, .choose_album, .choose_artist, .cancel_choice, .confirm_block, .block_and_skip => {
+            if (!model.sheet_block() or model.station_locked() or !model.operator_secure() or op.busy()) return;
+            switch (msg) {
+                .edit_pair_code => |edit| {
+                    if (op.paired()) return;
+                    op.code.apply(edit);
+                    op.status = "";
+                },
+                .submit_pair_code => op.pair(model.base, fx),
+                .forget_pairing => if (!model.block_target()) op.forget(model.base, fx),
+                .choose_song, .choose_album, .choose_artist => {
+                    if (!op.paired() or !model.block_target() or op.done) return;
+                    const kind: operator.Kind = if (msg == .choose_song) .track else if (msg == .choose_album) .album else .artist;
+                    if (op.target.name(kind).len == 0) {
+                        op.status = "This song has no metadata for that selection.";
+                        return;
+                    }
+                    op.kind = kind;
+                    op.status = "";
+                },
+                .cancel_choice => {
+                    op.kind = null;
+                    op.status = "";
+                },
+                .confirm_block, .block_and_skip => {
+                    if (msg == .block_and_skip and model.block_changed()) return;
+                    op.block(model.base, msg == .block_and_skip, fx);
+                },
+                else => unreachable,
+            }
+        },
         .press_like => {
             // Guarded so the L key (and a stale heart) is a no-op when there
             // is nothing likeable, it's already liked, or a POST is in flight.
@@ -5549,6 +5678,152 @@ test "forgetRecent removes by url and closes the gap; unknown url is a no-op" {
     try testing.expect(forgetRecent(&m, "https://one.example"));
     try testing.expectEqual(@as(usize, 0), m.recents_count);
     try testing.expect(!m.has_recents());
+}
+
+const test_operator_token = "swt_0123456789abcdef_01234567890123456789012345678901";
+const admin_reply = "{\"token\":\"" ++ test_operator_token ++ "\",\"scopes\":[\"read\",\"admin\"]}";
+
+test "pairing requires admin, never posts credentials over HTTP, and never writes a token to settings" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player, .base = "http://radio.test", .use_secure_credentials = false };
+    const op = &m.operator_session;
+    update(&m, .open_pairing, &fx);
+    op.code.set("012345");
+    update(&m, .submit_pair_code, &fx);
+    try testing.expectEqual(0, fx.pendingFetchCount());
+    m.base = "https://radio.test";
+    update(&m, .open_pairing, &fx);
+    update(&m, .copy_pairing_link, &fx);
+    try testing.expectEqualStrings("https://radio.test/admin/connect?tab=access", fx.pendingClipboardAt(0).?.text);
+    op.code.set("12345a");
+    update(&m, .submit_pair_code, &fx);
+    try testing.expect(!op.busy());
+    op.code.set("012345");
+    update(&m, .submit_pair_code, &fx);
+    const req = fx.pendingFetchAt(0).?;
+    try testing.expectEqualStrings("https://radio.test/api/pair", req.url);
+    try testing.expectEqual(std.http.Method.POST, req.method);
+    try testing.expectEqual(1, req.headers.len);
+    try testing.expectEqualStrings("{\"code\":\"012345\",\"name\":\"SUB/WAVE Desktop\"}", req.body);
+    try testing.expectEqualStrings("", m.pair_code());
+    update(&m, .{ .operator_reply = .{ .key = req.key, .status = 200, .body = "{\"token\":\"" ++ test_operator_token ++ "\",\"scopes\":[\"air\"]}" } }, &fx);
+    try testing.expect(!op.paired());
+    op.code.set("654321");
+    update(&m, .submit_pair_code, &fx);
+    update(&m, .{ .operator_reply = .{ .key = op.key, .status = 200, .body = admin_reply } }, &fx);
+    try testing.expect(op.paired());
+    try testing.expect(std.mem.indexOf(u8, try settingsSnapshot(&m), test_operator_token) == null);
+    update(&m, .forget_pairing, &fx);
+    try testing.expect(!op.paired());
+}
+
+test "operator vault is station-specific and ignores old credential and pairing results" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player, .use_secure_credentials = true };
+    const op = &m.operator_session;
+    update(&m, .open_pairing, &fx);
+    const first = op.key;
+    update(&m, .{ .operator_vault = .{ .key = first, .operation = .get, .outcome = .miss } }, &fx);
+    op.code.set("123456");
+    update(&m, .submit_pair_code, &fx);
+    const pair = op.key;
+    update(&m, .{ .pick_recent = "https://other.test" }, &fx);
+    try testing.expect(!m.sheet_block());
+    update(&m, .open_pairing, &fx);
+    update(&m, .{ .operator_reply = .{ .key = pair, .status = 200, .body = admin_reply } }, &fx);
+    update(&m, .{ .operator_vault = .{ .key = first, .operation = .get, .outcome = .ok, .bytes = test_operator_token } }, &fx);
+    try testing.expect(!op.paired() and op.busy());
+    update(&m, .{ .operator_vault = .{ .key = op.key, .operation = .get, .outcome = .ok, .bytes = test_operator_token } }, &fx);
+    try testing.expect(op.paired());
+    update(&m, .{ .pick_recent = "https://third.test" }, &fx);
+    try testing.expect(!op.paired());
+}
+
+test "operator pairing stores a token, handles duplicate blocks, and forgets local credentials" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player, .use_secure_credentials = true, .heard_song = "song1", .title = "Title" };
+    const op = &m.operator_session;
+    update(&m, .open_block, &fx);
+    update(&m, .{ .operator_vault = .{ .key = op.key, .operation = .get, .outcome = .miss } }, &fx);
+    op.code.set("123456");
+    update(&m, .submit_pair_code, &fx);
+    update(&m, .{ .operator_reply = .{ .key = op.key, .status = 200, .body = admin_reply } }, &fx);
+    try testing.expect(op.busy() and op.paired());
+    update(&m, .{ .operator_vault = .{ .key = op.key, .operation = .set, .outcome = .ok } }, &fx);
+    try testing.expect(op.persistent and !op.busy());
+    update(&m, .choose_song, &fx);
+    update(&m, .block_and_skip, &fx);
+    update(&m, .{ .operator_reply = .{ .key = op.key, .status = 409, .body = "{\"error\":\"already blocked\"}" } }, &fx);
+    try testing.expect(op.done and op.busy());
+    update(&m, .{ .operator_reply = .{ .key = op.key, .status = 200, .body = "{\"ok\":true}" } }, &fx);
+    try testing.expectEqualStrings("Blocked and skipped.", op.status);
+    update(&m, .open_pairing, &fx);
+    update(&m, .forget_pairing, &fx);
+    try testing.expect(!op.paired() and op.busy());
+    update(&m, .{ .operator_vault = .{ .key = op.key, .operation = .delete, .outcome = .ok } }, &fx);
+    try testing.expect(!op.busy() and !op.paired());
+}
+
+test "mini opens a snapshot, each scope blocks once and only a confirmed block sends a targeted skip" {
+    inline for (.{ Msg.choose_song, Msg.choose_album, Msg.choose_artist }, .{ "track", "album", "artist" }) |choice, scope| {
+        var fx = Effects.init(testing.allocator);
+        defer fx.deinit();
+        fx.executor = .fake;
+        var m: Model = .{ .phase = .player, .mini_open = true, .use_secure_credentials = false, .base = "https://radio.test", .heard_song = "song1", .title = "Title", .album = "Album", .artist = "Artist" };
+        const op = &m.operator_session;
+        op.token.set(test_operator_token);
+        update(&m, .open_block, &fx);
+        try testing.expect(!m.mini_open and m.sheet_block());
+        update(&m, choice, &fx);
+        try testing.expectEqual(0, fx.pendingFetchCount());
+        update(&m, .block_and_skip, &fx);
+        update(&m, .block_and_skip, &fx);
+        try testing.expectEqual(1, fx.pendingFetchCount());
+        const block = fx.pendingFetchAt(0).?;
+        try testing.expectEqualStrings("https://radio.test/api/library/blocklist", block.url);
+        try testing.expectEqualStrings("Bearer " ++ test_operator_token, block.headers[1].value);
+        try testing.expectEqualStrings("{\"type\":\"" ++ scope ++ "\",\"trackId\":\"song1\"}", block.body);
+        update(&m, .{ .operator_reply = .{ .key = block.key, .status = 201, .body = "{\"entry\":{\"type\":\"" ++ scope ++ "\",\"id\":\"song1\"}}" } }, &fx);
+        const skip = fx.pendingFetchAt(1).?;
+        try testing.expectEqualStrings("https://radio.test/api/dj/skip", skip.url);
+        try testing.expectEqualStrings("{\"expectId\":\"song1\"}", skip.body);
+        update(&m, .{ .operator_reply = .{ .key = skip.key, .status = 409 } }, &fx);
+        try testing.expect(op.done and !op.busy());
+        try testing.expect(std.mem.indexOf(u8, op.status, "declined") != null);
+    }
+}
+
+test "never skip after failure, a song change, or a block-only confirmation" {
+    for (0..4) |scenario| {
+        var fx = Effects.init(testing.allocator);
+        defer fx.deinit();
+        fx.executor = .fake;
+        var m: Model = .{ .phase = .player, .use_secure_credentials = false, .heard_song = "song1", .title = "First" };
+        const op = &m.operator_session;
+        op.token.set(test_operator_token);
+        update(&m, .open_block, &fx);
+        update(&m, .choose_song, &fx);
+        update(&m, if (scenario == 2) .confirm_block else .block_and_skip, &fx);
+        if (scenario == 1) {
+            m.title = "Second";
+            m.heard_song = "song2";
+            try testing.expectEqualStrings("First", m.block_title());
+        }
+        update(&m, .{ .operator_reply = .{ .key = op.key, .status = switch (scenario) {
+            0 => 401,
+            3 => 500,
+            else => 201,
+        }, .body = "{\"entry\":{\"type\":\"track\",\"id\":\"song1\"}}" } }, &fx);
+        try testing.expectEqual(1, fx.pendingFetchCount());
+        try testing.expectEqual(scenario != 0, op.paired());
+        try testing.expectEqual(scenario == 1 or scenario == 2, op.done);
+    }
 }
 
 test "like flow: song change resets, status arms the heart, press likes once" {
