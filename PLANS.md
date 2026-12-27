@@ -10,8 +10,8 @@ from upstream 0.13 onward. An unchecked item is a candidate for review.
 
 1. Exercise playback recovery, private station switching and request
    feedback against the [requirements](docs/product-specs/requirements.md).
-2. Resolve the [release and packaging risks](docs/exec-plans/tech-debt-tracker.md)
-   before using inherited publishing tools.
+2. Verify the [Arch packaging step](docs/exec-plans/tech-debt-tracker.md)
+   against the first published fork tarball.
 3. Evaluate compact controls, keyboard navigation and visual changes
    against the [design principles](DESIGN.md). Keep station management out
    of the player.
@@ -28,6 +28,8 @@ from upstream 0.13 onward. An unchecked item is a candidate for review.
 
 ## Completed work
 
+- [2026-12-27 · Fork release targets](docs/exec-plans/completed/2026-12-27-fork-targets.md)
+  covers maintainer scripts, workflow uploads, packaging and the player project link.
 - [2026-12-27 · Agent scaffolding](docs/exec-plans/completed/2026-12-27-agent-scaffolding.md)
   links product decisions to source, tests and maintenance procedures.
 

@@ -51,7 +51,7 @@ SDK 0.6.0 absorbed the other two patches (comptime quota; close-hides-window + r
 
 **`close_policy` is per-build-target, and `app.zon` cannot scope per platform.** The manifest declares `"quit"` (the only thing Linux compiles — the GTK host has no tray to bring a hidden window back), and `scripts/set-close-policy.sh hide` flips it on the macOS and Windows legs of CI and both release workflows. If you touch that line in `app.zon`, keep the `.close_policy = "…"` shape — the script asserts on it and fails the build rather than silently shipping the wrong close behavior.
 
-**The distribution channel works the same way.** `src/distribution.zig` commits `channel = .github` (update check + notice, Ko-fi link); an app-store workflow runs `scripts/set-distribution.sh store` on its own runner, which drops the update check everywhere and the Ko-fi link on macOS. `scripts/check-release-flags.sh` fails if `store` is committed or a GitHub release workflow flips to it. The model reads the channel through `Model.update_checks` / `Model.support_link`, so tests drive the store build by setting those fields.
+**Distribution channel.** Keep `src/distribution.zig` on `.github` for fork releases. `Model.update_checks` controls the release check and links to the fork. Store jobs can run `scripts/set-distribution.sh store` to disable both links and the check. Run `bash scripts/test-release-targets.sh` for the offline release and signing tests.
 
 ## Architecture
 

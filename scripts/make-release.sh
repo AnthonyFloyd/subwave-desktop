@@ -23,6 +23,8 @@ set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
+source scripts/release-target.sh
+remote="$(fork_remote)"
 
 publish=false
 skip_ci_check=false
@@ -42,13 +44,13 @@ fail() { echo "error: $*" >&2; exit 1; }
 ok()   { echo "  ok   $*"; }
 
 command -v gh >/dev/null 2>&1 || fail "gh CLI not found"
-gh auth status >/dev/null 2>&1 || fail "gh is not authenticated (gh auth login)"
+gh auth status --hostname "$GH_HOST" >/dev/null 2>&1 || fail "gh is not authenticated (gh auth login)"
 
 version="$(sed -n 's/.*\.version = "\([^"]*\)".*/\1/p' app.zon | head -1)"
 [ -n "$version" ] || fail "could not read .version from app.zon"
 tag="v$version"
 
-echo "==> SUB/WAVE Desktop $version"
+echo "==> SUB/WAVE Desktop $version on $GH_REPO"
 echo "==> preflight"
 
 # --- the tag must point at what ships -----------------------------------
@@ -65,43 +67,31 @@ src_version="$(sed -n 's/.*pub const version = "\([^"]*\)".*/\1/p' src/update.zi
 [ "$src_version" = "$version" ] || fail "src/update.zig says $src_version but app.zon says $version — keep them in lockstep"
 ok "src/update.zig version matches app.zon"
 
-git fetch -q origin main
 local_sha="$(git rev-parse HEAD)"
-remote_sha="$(git rev-parse origin/main)"
-[ "$local_sha" = "$remote_sha" ] || fail "main is out of sync with origin/main (local ${local_sha:0:7}, remote ${remote_sha:0:7})"
-ok "in sync with origin/main"
+refs="$(git ls-remote --refs "$remote" refs/heads/main "refs/tags/$tag")" || fail "cannot read refs from $GH_REPO"
+remote_sha="$(awk '$2 == "refs/heads/main" {print $1}' <<<"$refs")"
+[ "$local_sha" = "$remote_sha" ] || fail "main is out of sync with $remote/main (local ${local_sha:0:7}, remote ${remote_sha:0:7})"
+ok "in sync with $remote/main"
 
+if awk -v tag="refs/tags/$tag" '$2 == tag {found=1} END {exit !found}' <<<"$refs"; then
+    fail "tag $tag already exists on $GH_REPO"
+fi
 if gh release view "$tag" >/dev/null 2>&1; then
-    fail "release $tag already exists — bump .version in app.zon first (re-cutting a botched build is the only reason to reuse a tag, and that needs a manual gh release upload --clobber)"
+    fail "release $tag already exists on $GH_REPO"
 fi
 ok "$tag does not exist yet"
-
-# --- the SDK patches must be present ------------------------------------
-# CI installs the SDK fresh and applies them itself, so this is about the
-# machine you are standing at telling you the truth about its own state.
-if ./scripts/apply-sdk-patches.sh >/dev/null 2>&1; then
-    ok "local SDK patches applied"
-else
-    echo "  warn local SDK is not fully patched (CI applies them itself, so this"
-    echo "       does not affect the release; run ./scripts/apply-sdk-patches.sh"
-    echo "       if you intend to build locally)"
-fi
 
 # --- CI must already be green on this commit ----------------------------
 if $skip_ci_check; then
     echo "  warn skipping the CI check (--skip-ci-check)"
 else
-    run_json="$(gh run list --workflow ci.yml --branch main --limit 30 \
-        --json headSha,status,conclusion,databaseId,url 2>/dev/null || echo '[]')"
-    match="$(printf '%s' "$run_json" | jq -r --arg sha "$local_sha" \
-        '[.[] | select(.headSha == $sha)] | .[0] // empty')"
+    match="$(gh run list --workflow ci.yml --branch main --event push --commit "$local_sha" --limit 1 \
+        --json status,conclusion,url --jq '.[] | [.status, (.conclusion // "-"), .url] | @tsv')" || fail "cannot query CI on $GH_REPO"
 
     if [ -z "$match" ]; then
         fail "no CI run found for ${local_sha:0:7}. Push the commit and let CI finish, or pass --skip-ci-check"
     fi
-    status="$(printf '%s' "$match" | jq -r .status)"
-    conclusion="$(printf '%s' "$match" | jq -r .conclusion)"
-    run_url="$(printf '%s' "$match" | jq -r .url)"
+    read -r status conclusion run_url <<<"$match"
 
     case "$status:$conclusion" in
         completed:success) ok "CI green on ${local_sha:0:7}" ;;
@@ -121,11 +111,9 @@ fi
 echo "==> creating release $tag"
 if [ -n "$notes_file" ]; then
     [ -f "$notes_file" ] || fail "notes file '$notes_file' not found"
-    gh release create "$tag" --title "SUB/WAVE Desktop $version" --notes-file "$notes_file" --target main
+    gh release create "$tag" --title "SUB/WAVE Desktop $version" --notes-file "$notes_file" --target "$local_sha"
 else
-    # --generate-notes is a placeholder: replace it with something a listener
-    # would actually read (see the release skill for the shape).
-    gh release create "$tag" --title "SUB/WAVE Desktop $version" --generate-notes --target main
+    gh release create "$tag" --title "SUB/WAVE Desktop $version" --generate-notes --target "$local_sha"
 fi
 
 echo "==> following the release workflows"
@@ -137,7 +125,7 @@ while [ $SECONDS -lt $deadline ]; do
     pending=0
     line=""
     for wf in "${workflows[@]}"; do
-        row="$(gh run list --workflow "$wf" --limit 1 --json status,conclusion \
+        row="$(gh run list --workflow "$wf" --event release --commit "$local_sha" --limit 1 --json status,conclusion \
             --jq '.[0] | "\(.status):\(.conclusion // "-")"' 2>/dev/null || echo "unknown:-")"
         case "$row" in completed:*) ;; *) pending=$((pending + 1)) ;; esac
         line="$line  ${wf%.yml}=${row}"
@@ -158,7 +146,7 @@ count="$(gh release view "$tag" --json assets --jq '.assets | length')"
 if [ "$count" -lt 7 ]; then
     echo
     echo "warning: only $count/7 assets uploaded. Check the runs above and re-run a"
-    echo "failed leg with: gh workflow run release-<os>.yml -f tag=$tag" >&2
+    echo "failed leg with: gh workflow run release-<os>.yml --repo $GH_REPO -f tag=$tag" >&2
     exit 1
 fi
 echo "all seven assets present"

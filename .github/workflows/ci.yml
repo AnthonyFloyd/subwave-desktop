@@ -59,6 +59,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config
 
+      - name: Test fork release and signing targets offline
+        if: runner.os == 'Linux'
+        run: bash scripts/test-release-targets.sh
+
       - uses: ./.github/actions/setup-native
 
       - name: Match the release close_policy

@@ -6,12 +6,18 @@ Start in the project root with the [patched SDK](OPERATIONS.md).
 native test
 native check
 bash scripts/check-release-flags.sh
+bash scripts/test-release-targets.sh
 ```
 
 Running tests first emits the model contract for the markup checker.
 Investigate new warnings. Existing warnings are tracked [here](docs/exec-plans/tech-debt-tracker.md).
 For SDK patch changes also run `bash scripts/test-sdk-patches.sh` against
 the pinned npm installation. It exercises disposable copies.
+
+The offline target tests simulate Git, GitHub, signing tools and a private
+profile. They cover unrelated remotes, existing tags, branch drift,
+failed CI, admin access and the destinations of releases and secrets.
+Use them instead of running the real signing wizard for a test.
 
 ## Choose the smallest useful regression
 

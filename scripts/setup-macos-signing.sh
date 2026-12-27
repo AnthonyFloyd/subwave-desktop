@@ -143,13 +143,13 @@ write_env() {
 set_secret() {
   local name="$1" value="$2"
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    if printf '%s' "$value" | gh secret set "$name" >/dev/null 2>&1; then
+    if printf '%s' "$value" | gh secret set "$name" --repo "$GH_REPO" >/dev/null 2>&1; then
       WRITTEN_SECRET+=("$name")
       printf '  %s✓ set%s GitHub secret %s\n' "$GREEN" "$RESET" "$name"
       return
     fi
   fi
-  SKIPPED+=("GitHub secret $name (set it manually: gh secret set $name)")
+  SKIPPED+=("GitHub secret $name (set it manually: gh secret set $name --repo $GH_REPO)")
   warn "skipped GitHub secret $name: gh not ready; set it later"
 }
 
@@ -157,7 +157,7 @@ set_secret() {
 set_var() {
   local name="$1" value="$2"
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    if gh variable set "$name" --body "$value" >/dev/null 2>&1; then
+    if gh variable set "$name" --repo "$GH_REPO" --body "$value" >/dev/null 2>&1; then
       printf '  %s✓ set%s GitHub variable %s\n' "$GREEN" "$RESET" "$name"
       return
     fi
@@ -180,20 +180,24 @@ finish() {
 }
 
 # ──────────────────────────────────────────────────────────────────────────
-# STAGES: author this section. One stage() per step the human takes.
-# Replace the example below. Set TOTAL_STAGES to match the stages you write.
+# STAGES: provision fork credentials without dispatching a release build.
 # ──────────────────────────────────────────────────────────────────────────
 
-# Sets up the five repository secrets .github/workflows/release-macos.yml signs
-# and notarizes with. Works from Linux (no Mac needed): the private key and
+# Prepare five repository secrets for future Developer ID signing.
+# The current release workflow uses ad hoc signing. The private key and
 # certificate request are made here with openssl, Apple signs the request, and
 # the .p12 is assembled here too. Re-run it to rotate the API key or renew the
 # certificate; it reuses whatever an earlier run left in $WORKDIR.
 
-TOTAL_STAGES=7
+TOTAL_STAGES=6
 
 cd "$(dirname "$0")/.."
-export GH_REPO="getsubwave/subwave-desktop"
+source scripts/release-target.sh
+fork_remote >/dev/null
+if [[ "$(gh api "repos/$GH_REPO" --jq '.permissions.admin')" != true ]]; then
+  echo "error: sign in to GitHub with admin access to $GH_REPO" >&2
+  exit 1
+fi
 
 # Everything this wizard writes is private and lives outside the repo.
 umask 077
@@ -216,14 +220,15 @@ ok()   { printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$1"; }
 fail() { printf '  %s✗ %s%s\n' "$RED" "$1" "$RESET"; exit 1; }
 expand_home() { printf '%s' "${1/#\~/$HOME}"; }
 
-banner "macOS signing + notarization secrets for SUB/WAVE Desktop"
+banner "macOS signing + notarization secrets for $GH_REPO"
 
 # ──────────────────────────────────────────────────────────────────────────
 stage "Before you start"
 say "You'll need:"
 step "The Account Holder login for the Apple Developer team. Only that role can"
 say "  create Developer ID certificates and App Store Connect team keys."
-step "gh logged in with admin rights on $GH_REPO."
+step "This wizard writes five Actions secrets to $GH_REPO."
+note "Releases still use ad hoc signing. This setup does not sign, notarize or publish a build."
 note "Working files go to $WORKDIR (private, outside the repo)."
 for tool in openssl curl gh base64; do
   command -v "$tool" >/dev/null 2>&1 || fail "$tool is not installed"
@@ -336,32 +341,6 @@ ok "notary key $APPLE_API_KEY_ID ready"
 set_secret APPLE_API_KEY_P8 "$(cat "$P8")"
 set_secret APPLE_API_KEY_ID "$APPLE_API_KEY_ID"
 set_secret APPLE_API_ISSUER_ID "$APPLE_API_ISSUER_ID"
-pause
-
-# ──────────────────────────────────────────────────────────────────────────
-stage "Dry run in CI"
-say "Signs and notarizes the latest release's code without touching the release."
-branch="$(git rev-parse --abbrev-ref HEAD)"
-tag="$(gh release view --json tagName --jq .tagName)"
-note "workflow from branch $branch, building $tag"
-if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-  warn "$branch is not on GitHub yet, so there is nothing to dispatch"
-  SKIPPED+=("dry run, once $branch is pushed: gh workflow run release-macos.yml --ref $branch -f tag=$tag -f dry_run=true")
-elif confirm "Start the dry run now? Both legs take about 15 minutes"; then
-  gh workflow run release-macos.yml --ref "$branch" -f tag="$tag" -f dry_run=true
-  sleep 8
-  run_id="$(gh run list --workflow release-macos.yml --branch "$branch" --event workflow_dispatch \
-    --limit 1 --json databaseId --jq '.[0].databaseId')"
-  if gh run watch "$run_id" --exit-status; then
-    ok "signed, notarized and verified on both legs"
-    note "the DMGs: gh run download $run_id"
-  else
-    warn "the dry run failed: gh run view $run_id --log-failed"
-    warn "fix it before backing up and deleting the working files below"
-  fi
-else
-  SKIPPED+=("dry run: gh workflow run release-macos.yml --ref $branch -f tag=$tag -f dry_run=true")
-fi
 pause
 
 # ──────────────────────────────────────────────────────────────────────────

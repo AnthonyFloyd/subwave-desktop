@@ -3,8 +3,8 @@
 #
 # Why this exists: a store build (Microsoft Store, Snap Store, Mac App Store)
 # must not poll GitHub Releases or point listeners at outside downloads — the
-# store delivers updates itself — and the Mac App Store build also drops the
-# Ko-fi link. The SDK's build graph passes no app-level -D options through to
+# store delivers updates itself. Store builds also hide the GitHub project
+# link. The SDK's build graph passes no app-level -D options through to
 # src/, so the channel is a checked-in constant, like close_policy in app.zon.
 #
 # The checked-in value is "github" (what every GitHub release ships), and

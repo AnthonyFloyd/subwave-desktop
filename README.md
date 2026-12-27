@@ -44,9 +44,7 @@ pacman refuses an unsigned package it fetched itself (it goes looking for a
 `.sig`) while accepting the same file from disk.
 Anything else can unpack the `-linux-x64.tar.gz` and run
 `bin/subwave-desktop`. None of these add a repository, so updates are a fresh
-download — the app tells you when one is out. (An AUR package,
-`subwave-desktop-bin`, is ready in `packaging/aur/` but not published yet; see
-#48.)
+download. The player checks this fork for newer releases.
 
 ## Features
 
@@ -359,10 +357,10 @@ than relying on ICY in-stream metadata).
 
 ## Shipping checklist
 
-**Before publishing from this fork**, check the [release targets](OPERATIONS.md#packaging-and-release-targets).
-The inherited `scripts/make-release.sh` assumes `origin/main` and
-`scripts/setup-macos-signing.sh` targets upstream for secrets. Leave both
-unused until their targets are corrected.
+Run `bash scripts/make-release.sh` on a clean `main` checkout for a
+read-only preflight. The [maintainer tools](OPERATIONS.md#packaging-and-release-targets)
+target `AnthonyFloyd/subwave-desktop` regardless of the default remote.
+Adding `--publish` creates a release at the verified commit.
 
 All seven artifacts are built by CI. Publishing a GitHub release fires
 `release: published`, and one workflow per platform builds, verifies and
@@ -396,17 +394,17 @@ shipped x86-64 artifact in CI and fails the leg if the pin ever regresses.
 
 Every GitHub release ships the `github` distribution channel
 (`src/distribution.zig`), which polls GitHub Releases and shows the update
-notice. An app-store build (none yet; see #48) runs
-`scripts/set-distribution.sh store` first. That drops the update check, since
-the store delivers updates itself, and on macOS also drops the Ko-fi link.
+notice. The back panel links to the player project on GitHub.
+`scripts/set-distribution.sh store` disables both the update check and
+project link for store builds.
 `scripts/check-release-flags.sh` fails CI if `store` is ever committed or a
 GitHub release workflow flips to it.
 
-The Arch package `subwave-desktop-bin` lives in `packaging/aur/` (not on the
-AUR yet; see #48). It repackages the Linux tarball, so it needs no build of its
-own: after a release is published, `packaging/aur/bump.sh <version>` updates
-the version, checksums and `.SRCINFO`, and those three files go to the AUR
-repository.
+The optional [Arch recipe](packaging/aur/PKGBUILD.in) needs a published fork
+tarball. After the Linux workflow uploads it, run
+`bash packaging/aur/bump.sh <version>` without the leading `v` to generate
+`PKGBUILD` and `.SRCINFO` with fresh checksums. Review the result alongside
+the desktop file before distribution. This step does not publish to the AUR.
 
 The `.deb`, `.rpm` and pacman package come from the same build by way of
 [nfpm](https://nfpm.goreleaser.com): `scripts/package-linux-distros.sh` reads
@@ -440,8 +438,8 @@ cross-compiling never runs the target's suite.
 Linux reach: Ubuntu 24.04+, Fedora 40+, Arch. **Not** Ubuntu 22.04 or
 Debian 12 (glibc 2.35/2.36) — those build from source.
 
-The macOS builds use ad hoc signing. Developer ID signing and notarization
-would require fork-specific secrets and workflow changes.
+The macOS builds use ad hoc signing. The optional signing wizard prepares
+fork secrets. Developer ID signing and notarization still need workflow changes.
 
 Not yet done for release: auto-update (out of scope v1), and crash reporting
 beyond the SDK's panic capture.

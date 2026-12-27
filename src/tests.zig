@@ -174,14 +174,14 @@ test "player fragments build and lay out (every panel + sheets)" {
         try buildAndLayout(arena8.allocator(), player_top_markup, &model, 980, 660);
     }
     model.update_tag = "";
-    // Mac App Store build: the panel without its SUPPORT section.
-    model.support_link = false;
+    // Store builds omit the GitHub project link.
+    model.update_checks = false;
     {
         var arena9 = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena9.deinit();
         try buildAndLayout(arena9.allocator(), player_sheets_markup, &model, 980, 660);
     }
-    model.support_link = true;
+    model.update_checks = true;
     // The station has its Lyrics panel on: the switch and the note on what
     // this track has, then with synced lines showing, the device timing row
     // with a nudge to reset.

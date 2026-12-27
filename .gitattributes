@@ -1,0 +1,4 @@
+# Bash and makepkg require Unix line endings, including in Git Bash checkouts.
+*.sh text eol=lf
+packaging/aur/PKGBUILD.in text eol=lf
+packaging/aur/*.desktop text eol=lf

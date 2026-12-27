@@ -1,13 +1,7 @@
 # Attach the macOS DMG to a published GitHub release.
 #
-# This mirrors the macOS half of scripts/make-release.sh so a release no longer
-# requires a Mac to be powered on. The script stays the way to cut one by hand.
-#
-# Signing is ad-hoc, matching what the script does by default and therefore
-# what ships today: users get the right-click -> Open dance on first launch.
-# Moving to a real Developer ID identity means putting the .p12 and an App
-# Store Connect key into repository secrets and doing keychain setup here
-# first; until then, do not claim the DMG is notarized.
+# Signing is ad hoc. The signing wizard can provision Developer ID secrets,
+# but this workflow does not consume them or support a dry-run dispatch.
 name: Release (macOS)
 
 on:
@@ -145,6 +139,7 @@ jobs:
 
       - name: Upload to release
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
           ARCH_LABEL: ${{ matrix.arch_label }}

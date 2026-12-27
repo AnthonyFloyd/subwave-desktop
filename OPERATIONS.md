@@ -53,10 +53,18 @@ and start with a clean pinned SDK. Never force a partial patch.
 **Check the destination before publishing.** In the maintainer's checkout
 `fork` points to [AnthonyFloyd/subwave-desktop](https://github.com/AnthonyFloyd/subwave-desktop).
 Check `git remote -v` and `git branch -vv` in each clone.
-[make-release.sh](scripts/make-release.sh) assumes `origin/main` and
-[setup-macos-signing.sh](scripts/setup-macos-signing.sh) explicitly targets
-`getsubwave/subwave-desktop` for secrets. Leave both unused for fork
-releases until [the targets are corrected](docs/exec-plans/tech-debt-tracker.md).
+[release-target.sh](scripts/release-target.sh) pins the GitHub CLI to
+`github.com/AnthonyFloyd/subwave-desktop` and finds the matching HTTPS
+or SSH remote by URL. The tools stop if no remote matches. The remote can
+be named `fork`, `origin` or anything else. Use a fresh clone of the fork
+if local `main` tracks a different repository.
+
+Run `bash scripts/make-release.sh` from a clean `main` with GitHub CLI
+authenticated. The [preflight](scripts/make-release.sh) compares HEAD with
+the live fork branch, checks for an existing tag or release and looks for
+successful push CI on that commit. Only `--publish` creates the release.
+It targets the verified SHA. Each workflow uploads to its triggering
+repository using the workflow token.
 
 1. Check the intended fork commit, green [CI](.github/workflows/ci.yml),
    version in `app.zon` and [update.zig](src/update.zig), and corresponding
@@ -73,6 +81,18 @@ releases until [the targets are corrected](docs/exec-plans/tech-debt-tracker.md)
    `zig-out/package/subwave-desktop-windows` directory together. Verify the
    packaged executable, icon and assets before distributing. Keep automation
    builds separate.
+
+### macOS signing
+
+The optional [signing wizard](scripts/setup-macos-signing.sh) checks fork
+admin access before creating files. Running it interactively provisions
+five Actions secrets and keeps key material under `SUBWAVE_SIGNING_DIR`
+or `~/.local/share/subwave-signing`. Protect the directory and back it up
+securely. The current macOS workflow has no Developer ID integration or
+dry-run input. The wizard does not dispatch it.
+
+For a safe rehearsal use `bash scripts/test-release-targets.sh`. It uses
+fake credentials, remotes and GitHub commands.
 
 ## Rollback
 

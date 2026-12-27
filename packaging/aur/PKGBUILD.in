@@ -1,17 +1,15 @@
-# Maintainer: Parminder Klair <perminder dot klair at gmail dot com>
-#
-# Source of truth: packaging/aur/ in https://github.com/getsubwave/subwave-desktop.
-# The AUR repository carries PKGBUILD, .SRCINFO and the .desktop file from
-# there; bump.sh moves all three to a new release.
+# Maintainer: Anthony Floyd <16090778+AnthonyFloyd@users.noreply.github.com>
+# Generate PKGBUILD and .SRCINFO with bump.sh after publishing the fork tarball.
 
 pkgname=subwave-desktop-bin
 _pkgname=subwave-desktop
 _appid=dev.subwave.player
-pkgver=0.11.1
+pkgver=@VERSION@
 pkgrel=1
 pkgdesc='Native desktop player for SUB/WAVE internet radio stations'
 arch=('x86_64')
-url='https://github.com/getsubwave/subwave-desktop'
+_repo=AnthonyFloyd/subwave-desktop
+url="https://github.com/$_repo"
 license=('MIT')
 # The binary links the GTK4 stack directly. GStreamer and libsoup are
 # dlopen()ed at runtime by the SDK's GTK host, so namcap cannot see them:
@@ -27,11 +25,8 @@ conflicts=("$_pkgname")
 # still name functions; a second strip here would lose them.
 options=('!strip' '!debug')
 source=("SUBWAVE-Player-$pkgver-linux-x64.tar.gz::$url/releases/download/v$pkgver/SUBWAVE-Player-$pkgver-linux-x64.tar.gz"
-        "LICENSE-$pkgver::https://raw.githubusercontent.com/getsubwave/subwave-desktop/v$pkgver/LICENSE"
+        "LICENSE-$pkgver::https://raw.githubusercontent.com/$_repo/v$pkgver/LICENSE"
         "$_appid.desktop")
-sha256sums=('3ab3f44b2beeb897dfdcc18417bb1b8c399be95be28acbc1f064ebadef56a4d6'
-            '0735adbd0d3294cc8b3f498f345d22a3b605b9a5be6ddf28eebc6d96a62d3406'
-            '7af0ff26d199c9a008caf3659278693b02fb07c4580137d0d5b10f2babda9590')
 
 package() {
   cd "$srcdir/$_pkgname-linux"

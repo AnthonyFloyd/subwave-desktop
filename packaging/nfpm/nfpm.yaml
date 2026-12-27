@@ -11,9 +11,9 @@ version: ${VERSION}
 release: 1
 section: sound
 priority: optional
-maintainer: Parminder Klair <perminder.klair@gmail.com>
-vendor: SUB/WAVE
-homepage: https://github.com/getsubwave/subwave-desktop
+maintainer: Anthony Floyd <16090778+AnthonyFloyd@users.noreply.github.com>
+vendor: AnthonyFloyd/subwave-desktop
+homepage: https://github.com/AnthonyFloyd/subwave-desktop
 license: MIT
 description: |-
   Native desktop player for SUB/WAVE internet radio stations
@@ -158,4 +158,4 @@ rpm:
   summary: Native desktop player for SUB/WAVE internet radio stations
 
 archlinux:
-  packager: Parminder Klair <perminder.klair@gmail.com>
+  packager: Anthony Floyd <16090778+AnthonyFloyd@users.noreply.github.com>

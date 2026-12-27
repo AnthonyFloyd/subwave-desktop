@@ -75,7 +75,7 @@ pub const keys = struct {
     pub const fetch_update: u64 = 43;
     pub const update_timer: u64 = 44;
     pub const open_release_spawn: u64 = 45;
-    pub const open_support_spawn: u64 = 46;
+    pub const open_project_spawn: u64 = 46;
     pub const copy_clipboard: u64 = 47;
     // One-shot: the copy glyph's check-mark flash after a track copy.
     pub const copied_reset: u64 = 62;
@@ -286,11 +286,8 @@ pub const Model = struct {
     update_tag_buf: [24]u8 = undefined,
     update_tag: []const u8 = "",
     opener_inflight: bool = false,
-    // What this build's distribution channel allows (distribution.zig). Fields
-    // rather than direct constant reads so the suite can drive the store build
-    // without rewriting the channel.
+    // Both GitHub links follow the build channel. Tests can simulate a store build.
     update_checks: bool = distribution.checks_for_updates,
-    support_link: bool = distribution.offers_support_link,
 
     title_buf: [512]u8 = undefined,
     artist_buf: [256]u8 = undefined,
@@ -1815,7 +1812,6 @@ pub const Model = struct {
         // update notice is bound through has_update/update_label; opener state
         // only serializes browser launches in update/fx.
         "update_tag_buf",     "update_tag",          "opener_inflight",
-        "update_checks",
         // internal / derived-source state
         "phase",              "transport",           "volume",              "muted",
         "volume_widget_seen",
@@ -1964,7 +1960,7 @@ pub const Msg = union(enum) {
     open_format,
     open_discord,
     open_release, // update notice row -> release page in the browser
-    open_support, // back panel -> the ko-fi tip page in the browser
+    open_project, // back panel -> this fork on GitHub
     close_sheet,
     toggle_mini,
     expand_mini,
@@ -3615,8 +3611,8 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
                 if (updater.isNewer(tag)) setStr(&model.update_tag_buf, &model.update_tag, tag) else model.update_tag = "";
             }
         },
-        .open_release => openLink(model, fx, keys.open_release_spawn, links.open_release_argv),
-        .open_support => openLink(model, fx, keys.open_support_spawn, links.open_support_argv),
+        .open_release => if (model.update_checks) openLink(model, fx, keys.open_release_spawn, links.open_release_argv),
+        .open_project => if (model.update_checks) openLink(model, fx, keys.open_project_spawn, links.open_project_argv),
         .opener_exited => model.opener_inflight = false,
         .tick_signal => |t| {
             if (t.outcome != .fired) return;
@@ -7183,7 +7179,7 @@ test "open_release spawns the opener once until it exits" {
     var fx = Effects.init(testing.allocator);
     defer fx.deinit();
     fx.executor = .fake;
-    var m: Model = .{};
+    var m: Model = .{ .update_checks = true };
     update(&m, .open_release, &fx);
     try testing.expectEqual(@as(usize, 1), fx.pendingSpawnCount());
     try testing.expect(m.opener_inflight);
@@ -7197,21 +7193,30 @@ test "open_release spawns the opener once until it exits" {
     try testing.expect(!m.opener_inflight);
 }
 
-test "open_support opens ko-fi behind the same one-opener guard" {
+test "both GitHub links stay disabled in store builds" {
     var fx = Effects.init(testing.allocator);
     defer fx.deinit();
     fx.executor = .fake;
-    var m: Model = .{};
-    update(&m, .open_support, &fx);
+    var m: Model = .{ .update_checks = false };
+    update(&m, .open_project, &fx);
+    update(&m, .open_release, &fx);
+    try testing.expectEqual(@as(usize, 0), fx.pendingSpawnCount());
+}
+
+test "open_project opens the fork behind the same one-opener guard" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .update_checks = true };
+    update(&m, .open_project, &fx);
     try testing.expectEqual(@as(usize, 1), fx.pendingSpawnCount());
     try testing.expect(m.opener_inflight);
-    // It is the ko-fi page that got handed to the browser, not the release page.
     const req = fx.pendingSpawnAt(0).?;
-    try testing.expectEqualStrings(links.support, req.argv[req.argv.len - 1]);
-    // The guard spans links: a release press while ko-fi's opener lives is a no-op.
+    try testing.expectEqualStrings("https://github.com/AnthonyFloyd/subwave-desktop", req.argv[req.argv.len - 1]);
+    // The guard spans both links.
     update(&m, .open_release, &fx);
     try testing.expectEqual(@as(usize, 1), fx.pendingSpawnCount());
-    update(&m, .{ .opener_exited = .{ .key = keys.open_support_spawn, .reason = .exited } }, &fx);
+    update(&m, .{ .opener_exited = .{ .key = keys.open_project_spawn, .reason = .exited } }, &fx);
     try testing.expect(!m.opener_inflight);
 }
 
