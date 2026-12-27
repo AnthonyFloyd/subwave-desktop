@@ -3,26 +3,23 @@
   <!-- Masthead — the working titlebar (window-drag under hidden_inset_tall) -->
   <row cross="center" gap="12" height="52" padding="8" window-drag="true">
     <spacer width="{chrome_leading}"/>
-    <!-- Station + show on the left, context on the right, each in a
-         grow/min-width="0" row so a long show name or context line elides
-         instead of pushing the mini and back-panel buttons off the window. -->
-    <row gap="12" cross="center" grow="1" min-width="0">
-      <row on-press="toggle_sidebar" gap="7" cross="center" label="Stations">
+    <!-- Share the width left by the controls. Each text leaf needs its own
+         flexible width so it elides inside its assigned space. -->
+    <row gap="12" cross="center" grow="2" min-width="0">
+      <row on-press="toggle_sidebar" gap="7" cross="center" grow="2" min-width="0" max-width="256" label="Stations">
         <icon name="app:logo" width="16" height="16" foreground="accent"/>
-        <text size="sm" wrap="false">{upper(station_name)}</text>
+        <text size="sm" wrap="false" overflow="ellipsis" grow="1" min-width="0">{upper(station_name)}</text>
         <icon name="chevron-down" width="13" height="13" foreground="text_muted"/>
       </row>
       <if test="{has_show}">
-        <text size="sm" foreground="text_muted" wrap="false" overflow="ellipsis" min-width="0">{show_upper}</text>
+        <text size="sm" foreground="text_muted" wrap="false" overflow="ellipsis" grow="1" min-width="0">{show_upper}</text>
       </if>
       <if test="{has_host}">
-        <text size="sm" foreground="accent" wrap="false">WITH {host_upper}</text>
+        <text size="sm" foreground="accent" wrap="false" overflow="ellipsis" grow="1" min-width="0">WITH {host_upper}</text>
       </if>
     </row>
     <if test="{has_ctx}">
-      <row cross="center" min-width="0">
-        <text size="sm" foreground="text_muted" wrap="false" overflow="ellipsis" min-width="0">{ctx_meta}</text>
-      </row>
+      <text size="sm" foreground="text_muted" text-alignment="end" wrap="false" overflow="ellipsis" grow="1" min-width="0">{ctx_meta}</text>
     </if>
     <if test="{update_available}">
       <icon name="circle-dot" width="10" height="10" foreground="accent"/>
@@ -43,6 +40,10 @@
     <stack>
       <button variant="ghost" icon="panel-right" label="Back panel" on-press="open_panel"/>
       <tooltip anchor="below">Back panel</tooltip>
+    </stack>
+    <stack>
+      <button variant="ghost" icon="x" label="Close SUB/WAVE" on-press="quit_app"/>
+      <tooltip anchor="below">Quit SUB/WAVE</tooltip>
     </stack>
     <!-- Windows: clears the DWM min/max/close cluster, which overlays this
          band under hidden_inset_tall. Zero on macOS (lights lead instead) and

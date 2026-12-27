@@ -1983,8 +1983,7 @@ pub const Msg = union(enum) {
     lyrics_advance,
     lyrics_reset_timing,
 
-    // tray-only window/app verbs (SDK 0.6.0: fx.showWindow / fx.quitApp — the
-    // model can drive these itself now, so no reserved host-side tray ids).
+    // Window and app commands shared with the tray.
     show_player,
     quit_app,
 
@@ -2018,7 +2017,7 @@ pub const Msg = union(enum) {
         "escape",        "mini_closed",    "tune_out",    "toggle_mini",
         "sleep_cycle",   "open_timeline",  "open_booth",
         "discord_line",  "discord_exited", "tick_discord_retry",
-        "show_player",   "quit_app",       "app_activated", "app_deactivated",
+        "show_player",   "app_activated", "app_deactivated",
         "got_update",    "tick_update",    "opener_exited",
         "tick_listener",
         "got_station_auth",
@@ -5324,7 +5323,7 @@ test "tune_station reports an invalid address instead of failing silently" {
     try testing.expectEqualStrings("", m.station_status);
 }
 
-test "mini mode hides the main taskbar entry and every exit restores the full player" {
+test "mini mode hides the main taskbar entry and leaving mini mode restores the full player" {
     var fx = Effects.init(testing.allocator);
     defer fx.deinit();
     fx.executor = .fake;

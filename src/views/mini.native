@@ -1,7 +1,7 @@
 <!-- Mini Player — compact secondary window (420x168, hidden_inset).
      Mirrors the native-constrained Claude Design (Mini Player.dc.html).
      Top strip is the drag region. The full player stays hidden until
-     EXPAND or closing this window restores it. -->
+     Expand or the system window close restores it. The in-player × quits the app. -->
 <column grow="1">
   <row cross="center" gap="10" height="30" padding="6" window-drag="true">
     <if test="{pin_offered}">
@@ -13,15 +13,20 @@
     <else>
       <spacer width="66"/>
     </else>
-    <row grow="1" min-width="0" cross="center">
-      <text size="sm" wrap="false" overflow="ellipsis">{upper(station_name)}</text>
-    </row>
+    <text size="sm" wrap="false" overflow="ellipsis" grow="1" min-width="0">{upper(station_name)}</text>
     <if test="{live_now}">
       <text size="sm" foreground="accent">ON AIR</text>
     </if>
-    <button variant="ghost" size="sm" icon="external-link" label="Open full player" on-press="expand_mini">EXPAND</button>
+    <stack>
+      <button variant="ghost" size="sm" icon="external-link" label="Open full player" on-press="expand_mini"/>
+      <tooltip anchor="below">Open full player</tooltip>
+    </stack>
+    <stack>
+      <button variant="ghost" size="sm" icon="x" label="Close SUB/WAVE" on-press="quit_app"/>
+      <tooltip anchor="below">Quit SUB/WAVE</tooltip>
+    </stack>
     <!-- Both edges, same rule as the masthead: the window-control cluster
-         leads on macOS and trails on Windows, so EXPAND needs clearance on the
+         leads on macOS and trails on Windows, so × needs clearance on the
          trailing side too. Zero on macOS, so this costs nothing there. -->
     <spacer width="{chrome_trailing}"/>
   </row>

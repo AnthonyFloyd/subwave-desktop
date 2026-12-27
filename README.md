@@ -95,7 +95,10 @@ download — the app tells you when one is out. (An AUR package,
 - **Mini player** — a compact secondary window (420×168) toggled from the
   masthead button, the tray, or Cmd/Ctrl+Shift+M. Opening it hides the
   full player so only the mini player appears in the Windows taskbar.
-  Choose **Expand** or close the mini window to bring the full player back.
+  Click the arrow beside the toolbar × (**Open full player**) or use the
+  system title bar’s × to bring the full player back.
+- **Close** — Click the **×** in either player’s toolbar to stop playback
+  and quit SUB/WAVE entirely, even when the system title bars are hidden.
 - **Always on Top (Windows)** — Click the pushpin beside the mini player
   button or at the top left of the mini player. A highlighted pin keeps
   the player above ordinary windows. Click again to unpin. Both players
@@ -103,11 +106,11 @@ download — the app tells you when one is out. (An AUR package,
 - **Windows title bars** — Turn on **Back Panel → Fascia → Hide title bars**
   to remove the caption and window buttons from both players. Drag an empty
   part of the top row to move either window. The full player keeps its resize
-  border. Choose **Expand** in the mini player to get back to the setting.
+  border. Choose **Open full player** in the mini player to get back to the setting.
   The switch takes effect immediately and is remembered on the next launch.
 - **Menu-bar extra** — macOS `NSStatusItem` and the Windows tray (the GTK host
   still has none): live now-playing rows, tune in/out, mute, copy track, sleep
-  cycle, open player, mini player, quit. On macOS and Windows the close button **hides** the
+  cycle, open player, mini player, quit. On macOS and Windows the system title bar’s × **hides** the
   main window — playback and the tray stay alive — via `app.zon`'s
   `close_policy`; on Linux it quits, because there is no tray to bring a hidden
   window back (see `docs/sdk-notes.md`).

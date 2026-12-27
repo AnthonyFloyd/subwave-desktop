@@ -246,6 +246,22 @@ test "dial strip fits the minimum window width" {
     try testing.expect(dial_width <= min_width * 0.6);
 }
 
+fn expectCloseButton(model: *Model, tree: AppUi.Tree, button: canvas.Widget) !void {
+    try testing.expectEqualStrings("x", button.icon);
+    try testing.expectEqualStrings("", button.text);
+    const action = tree.msgFor(button.id, .press) orelse return error.MissingCloseAction;
+    const model_module = @import("model.zig");
+    var fx = model_module.Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    model_module.update(model, action, &fx);
+    const windows = fx.windowActionState();
+    try testing.expectEqual(@as(u32, 1), windows.quit_count);
+    try testing.expectEqual(@as(u32, 0), windows.show_count);
+    try testing.expectEqual(@as(u32, 0), windows.hide_count);
+    try testing.expectEqual(@as(u32, 0), windows.minimize_count);
+}
+
 test "a long show and context line elide instead of pushing the masthead buttons off" {
     const min_width: f32 = 880; // app.zon .shell.windows[0].min_width
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
@@ -270,15 +286,24 @@ test "a long show and context line elide instead of pushing the masthead buttons
     const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, min_width, 660), &nodes);
 
     var buttons: usize = 0;
+    var text_end: f32 = 0;
     for (layout.nodes) |node| {
         const label = node.widget.semantics.label;
-        if (std.mem.eql(u8, label, "Mini player") or std.mem.eql(u8, label, "Back panel") or std.mem.eql(u8, label, "Always on Top")) {
+        if (node.widget.kind == .text and node.frame.y < 52) {
+            text_end = @max(text_end, node.frame.x + node.frame.width);
+        }
+        const close = std.mem.eql(u8, label, "Close SUB/WAVE");
+        if (close or std.mem.eql(u8, label, "Mini player") or
+            std.mem.eql(u8, label, "Back panel") or std.mem.eql(u8, label, "Always on Top"))
+        {
             buttons += 1;
+            try testing.expect(node.frame.x >= text_end);
             try testing.expect(node.frame.width > 0);
             try testing.expect(node.frame.x + node.frame.width <= min_width - model.chrome_trailing + 0.5);
+            if (close) try expectCloseButton(&model, tree, node.widget);
         }
     }
-    try testing.expectEqual(@as(usize, if (model.pin_offered()) 3 else 2), buttons);
+    try testing.expectEqual(@as(usize, if (model.pin_offered()) 4 else 3), buttons);
 }
 
 const model_dial_stops_len = @typeInfo(@TypeOf(Model.dial_stops)).array.len;
@@ -501,9 +526,9 @@ test "lock view builds in prompt, error, and checking states" {
     try testing.expect(layout.nodes.len > 0);
 }
 
-test "the mini pin reflects the shared state and leaves Expand reachable at 420 points" {
+test "the mini pin reflects the shared state and leaves Expand and Close reachable at 420 points" {
     registerAppIcons();
-    var model: Model = .{ .mini_open = true, .station_name = "An exceptionally long community radio station name", .transport = .playing, .stream_online = true };
+    var model: Model = .{ .phase = .player, .mini_open = true, .station_name = "An exceptionally long community radio station name", .transport = .playing, .stream_online = true };
     for ([_]bool{ false, true }) |pinned| {
         model.always_on_top = pinned;
         var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
@@ -516,6 +541,7 @@ test "the mini pin reflects the shared state and leaves Expand reachable at 420 
         const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, 420, 168), &nodes);
         var pin = false;
         var expand = false;
+        var close = false;
         for (layout.nodes) |node| {
             const label = node.widget.semantics.label;
             if (std.mem.eql(u8, label, "Always on Top")) {
@@ -525,10 +551,19 @@ test "the mini pin reflects the shared state and leaves Expand reachable at 420 
             } else if (std.mem.eql(u8, label, "Open full player")) {
                 expand = true;
                 try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420.5);
+                try testing.expectEqualStrings("external-link", node.widget.icon);
+                try testing.expectEqualStrings("", node.widget.text);
+                const action = tree.msgFor(node.widget.id, .press) orelse return error.MissingExpandAction;
+                try testing.expect(action == .expand_mini);
+            } else if (std.mem.eql(u8, label, "Close SUB/WAVE")) {
+                close = true;
+                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420.5);
+                try expectCloseButton(&model, tree, node.widget);
             }
         }
         try testing.expectEqual(model.pin_offered(), pin);
         try testing.expect(expand);
+        try testing.expect(close);
     }
 }
 
