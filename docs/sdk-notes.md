@@ -9,8 +9,8 @@ mise exec -- native test   # verify
 
 The unified diff in `patches/native-sdk-local.patch` targets the pristine
 0.11.1 npm package. It includes the Linux fractional-scale fix and the
-Windows changes below. Reinstall the pinned SDK first if your copy has
-an older patch.
+Windows changes below, including System Media Transport Controls.
+Reinstall the pinned SDK first if your copy has an older patch.
 
 The installer checks the complete patch with a reverse dry run to recognize
 an already-patched tree, then a forward dry run before modifying a pristine
@@ -46,10 +46,17 @@ caption over the Direct2D canvas. macOS and Linux keep their inset styles.
 The Windows host patch switches the full window between those styles after
 the Back Panel switch event. It keeps the same window and canvas, adjusts
 the outer size to preserve the client area, and leaves maximized sizing to
-Windows. The canvas passes hits on draggable background to its parent so
-Windows can move the window while buttons still receive clicks. Check both
-directions, open and drag the mini player, expand it, and relaunch with the
-preference enabled.
+Windows. Chromeless windows are `WS_POPUP`, which Windows leaves off the
+taskbar unless `WS_EX_APPWINDOW` is set. The patch adds that style so the
+in-app Minimize button can send the player to the taskbar and a click can
+bring it back. The canvas passes hits on draggable background to its parent so
+Windows can move the window while buttons still receive clicks. Overlay
+sheets sit on that drag band without being children of it, so the runtime
+also carves press-claiming widgets out of the caption hit test when their
+frames overlap the drag header. Check both directions, open and drag the
+mini player, expand it, relaunch with the preference enabled, minimize from
+the toolbar, and confirm the Theme and Pairing sheet Back buttons return to
+the Back Panel.
 
 The Windows renderer copies only dirty rectangles from its backing bitmap
 to the window. `D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS` keeps the other pixels
@@ -72,6 +79,24 @@ Explorer also needs an icon inside the executable. The build patch compiles
 `src/windows.rc` when present, with `assets` on the resource search path.
 The Windows host loads icon group 101 for the window class and as the tray
 fallback. This works even when the launch directory contains no assets.
+
+## Windows media controls
+
+SDK 0.11.1 still has no SMTC surface. The Windows host patch binds
+`SystemMediaTransportControls` to the main player window, publishes the
+audible title, artist, station and cover-cache artwork, and queues headset
+or keyboard play/pause for the app to drain as the same transport as Space.
+Tune-out, a privacy lock and onboarding clear the flyout. Zig's MinGW
+headers omit the WinRT media headers, so the patch declares the SMTC COM
+subset and loads WinRT at runtime. The process AppUserModelID is the
+bundle id, and the player window carries the matching relaunch name.
+Unpackaged Windows apps also need a Start Menu shortcut with that same
+id, otherwise Quick Settings labels the session Unknown app and tray
+toasts can be dropped. The host writes that shortcut, using a filename
+without the SUB/WAVE slash. Cover art is published only after the cache
+file is on disk. Check the flyout, a headset button and both title-bar
+modes on a real Windows session. macOS Control Center and Linux MPRIS
+stay follow-ups.
 
 ## Two version pins, and they must agree
 
@@ -141,7 +166,7 @@ edit. The automation protocol is unchanged (`0x51f7889bbe3305e7`), Zig stays
 | Global shortcut chords | must carry a modifier (F-keys excepted), at most `platform.max_global_shortcuts`; no bare media keys |
 | Linux tray (`createTray`) | still `UnsupportedService`, so `close_policy` stays per-target |
 | Linux libsecret schema | still missing libsecret's reserved fields; Linux keeps passwords in settings.json |
-| Media controls / audio output device | still absent |
+| Media controls / audio output device | SDK still absent; Windows SMTC is a local host patch |
 | `src/platform/linux/gtk_host.c` | 2–3 lines added before the patched regions; patch body unchanged |
 | Windows release build | ~4 min → ~20 min on `windows-latest`; the smoke tests now build in their own step, outside the 6-minute launch timeout |
 | `native package --target linux` | reads the whole binary into memory (128 MB cap) to look for WebKitGTK; the unstripped Linux build is over it (`StreamTooLong`), so CI strips debug info before packaging |

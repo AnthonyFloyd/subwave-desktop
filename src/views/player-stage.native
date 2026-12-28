@@ -111,6 +111,14 @@
             <tooltip anchor="above">{copy_hint} · C</tooltip>
           </stack>
         </if>
+        <if test="{focus_available}">
+          <stack>
+            <row cross="center" on-press="toggle_focus" label="Focus">
+              <icon name="app:disc" width="14" height="14" foreground="text_muted"/>
+            </row>
+            <tooltip anchor="above">Focus · F</tooltip>
+          </stack>
+        </if>
         <if test="{has_tokens}">
           <row gap="4" cross="center" label="LLM tokens">
             <icon name="app:spark" width="12" height="12" foreground="text_muted"/>

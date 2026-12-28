@@ -70,19 +70,22 @@ after recording test evidence or a commit.
 
 ### Controls and presentation
 
-- [ ] **P7 · Open · System media controls.** Start with Windows media keys,
-  headset play/pause and the media flyout. Show the audible title, artist,
-  station and artwork. Clear stale metadata on tune-out. Cover macOS Control
-  Center and Linux MPRIS separately. Keep existing global shortcuts usable.
-- [ ] **P8 · Partial · Fit controls and settings.** Check the station selector
-  and logo in the header and station list. Group listener settings by sound,
-  appearance and app preferences. Verify Esc dismisses only the frontmost
-  panel even with a field focused. Test a short Linux tile and both Windows
-  title-bar modes. Keep the compact expand and quit icons reachable.
-- [ ] **P9 · Open · Focus mode.** Enter during playback with F or a button.
-  Show cover art, timed lyrics and recent/upcoming sleeves. Support a
-  pointer-following or automatic highlight and a still view. Handle missing
-  art or lyrics gracefully. Return with F, Esc or a click without retuning.
+- [ ] **P7 · Partial · System media controls.** Windows SMTC, media keys and
+  headset play/pause are in the [host patch](../patches/native-sdk-local.patch).
+  The flyout follows the audible track and clears on tune-out. Global
+  shortcuts stay available. Quick Settings shows the Windows flyout with
+  title, station and artwork. Headset, media keys and both title-bar modes
+  still need a host check. Cover macOS Control Center and Linux MPRIS
+  separately.
+- [ ] **P8 · Verify · Fit controls and settings.** The header and station
+  list keep the Stations mark. Settings group as Sound, Appearance and App.
+  Esc closes the frontmost sheet, Focus or stations list. Layout tests cover
+  880×560 and 880×480, plus mini `chrome_trailing`. A short Linux tile and
+  both Windows title-bar modes still need a host check.
+- [ ] **P9 · Verify · Focus mode.** F or the stage button opens a still
+  Focus view with the audible cover, automatic lyric highlight and nearby
+  sleeves. Missing art or lyrics keep the title in place. F, Esc or a click
+  returns without retuning. Visual checks on each host are still open.
 - [ ] **P10 · Open · Track waveform.** Keep the [live spectrum](../src/spectrum.zig)
   as the fallback. When the station supplies track data, show progress and
   quiet passages even on loud tracks. Retry transient errors and discard

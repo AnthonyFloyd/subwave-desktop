@@ -10,6 +10,11 @@
     <spacer width="{chrome_leading}"/>
     <text size="sm" foreground="text_muted">SUB/WAVE — MEMBERS ONLY</text>
     <spacer grow="1"/>
+    <stack>
+      <button variant="ghost" icon="app:minimize" label="Minimize" on-press="minimize_window"/>
+      <tooltip anchor="below">Minimize</tooltip>
+    </stack>
+    <spacer width="{chrome_trailing}"/>
   </row>
   <separator/>
 

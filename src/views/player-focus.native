@@ -1,0 +1,115 @@
+<!-- Still Focus view: audible cover, timed lyrics, nearby sleeves.
+     Clicking the surface, F or Esc returns to the player. The large sleeve
+     does not open the timeline. -->
+<column grow="1" on-press="close_focus" label="Leave Focus">
+  <row cross="center" gap="12" height="52" padding="8" window-drag="true">
+    <spacer width="{chrome_leading}"/>
+    <icon name="app:logo" width="16" height="16" foreground="accent"/>
+    <text size="sm" wrap="false" overflow="ellipsis" grow="1" min-width="0">{upper(station_name)}</text>
+    <stack>
+      <button variant="ghost" size="sm" icon="app:minimize" label="Minimize" on-press="minimize_window"/>
+      <tooltip anchor="below">Minimize</tooltip>
+    </stack>
+    <stack>
+      <button variant="ghost" size="sm" icon="x" label="Leave Focus" on-press="close_focus"/>
+      <tooltip anchor="below">Leave Focus · Esc</tooltip>
+    </stack>
+    <spacer width="{chrome_trailing}"/>
+  </row>
+  <separator/>
+  <row grow="1" gap="24" padding="24" cross="center">
+    <panel padding="5" background="surface" border-color="border" radius="sm" label="Cover art">
+      <if test="{has_cover}">
+        <image image="{cover_id}" width="{focus_sleeve_px}" height="{focus_sleeve_px}" label="Cover art"/>
+      </if>
+      <else>
+        <panel width="{focus_sleeve_px}" height="{focus_sleeve_px}" background="surface_subtle">
+          <column grow="1" main="center" cross="center">
+            <text size="heading" foreground="text_muted">{initials}</text>
+          </column>
+        </panel>
+      </else>
+    </panel>
+    <column gap="10" grow="1" min-width="0" main="center">
+      <text size="display" wrap="false" overflow="ellipsis">{title}</text>
+      <text><span weight="medium">{artist}</span><span foreground="text_muted">{album_line}</span></text>
+      <if test="{lyrics_on_stage}">
+        <if test="{lyrics_synced}">
+          <column gap="6">
+            <for each="lyric_now_list" as="l">
+              <text size="sm" foreground="text_muted" wrap="false">{l.before}</text>
+              <if test="{l.resting}">
+                <text size="heading" foreground="text_muted" wrap="false">· · ·</text>
+              </if>
+              <else>
+                <text size="heading"><span>{l.sung}</span><span foreground="accent">{l.word}</span><span foreground="text_muted">{l.rest}</span></text>
+              </else>
+              <text foreground="text_muted" wrap="false">{l.next}</text>
+            </for>
+          </column>
+        </if>
+        <if test="{lyrics_plain}">
+          <scroll grow="1" global-key="{lyrics_scroll_key}" label="Lyrics">
+            <column gap="4">
+              <for each="lyric_rows" as="r">
+                <if test="{r.blank}">
+                  <spacer height="8"/>
+                </if>
+                <else>
+                  <text foreground="text_muted" wrap="true">{r.text}</text>
+                </else>
+              </for>
+            </column>
+          </scroll>
+        </if>
+      </if>
+      <else>
+        <if test="{has_lyrics_note}">
+          <text size="sm" foreground="text_muted" wrap="true">{lyrics_note}</text>
+        </if>
+      </else>
+    </column>
+  </row>
+  <if test="{has_focus_sleeves}">
+    <column gap="8" padding="16">
+      <if test="{has_focus_recent}">
+        <text size="sm" foreground="text_muted">RECENT</text>
+        <row gap="10" cross="center">
+          <for each="focus_recent" as="s">
+            <panel padding="3" background="surface" border-color="border" radius="sm" label="{s.title}">
+              <if test="{s.has_cover}">
+                <image image="{s.cover_id}" width="56" height="56" label="{s.title}"/>
+              </if>
+              <else>
+                <panel width="56" height="56" background="surface_subtle">
+                  <column grow="1" main="center" cross="center">
+                    <text size="sm" foreground="text_muted">{s.initials}</text>
+                  </column>
+                </panel>
+              </else>
+            </panel>
+          </for>
+        </row>
+      </if>
+      <if test="{has_focus_upcoming}">
+        <text size="sm" foreground="text_muted">UPCOMING</text>
+        <row gap="10" cross="center">
+          <for each="focus_upcoming" as="s">
+            <panel padding="3" background="surface" border-color="border" radius="sm" label="{s.title}">
+              <if test="{s.has_cover}">
+                <image image="{s.cover_id}" width="56" height="56" label="{s.title}"/>
+              </if>
+              <else>
+                <panel width="56" height="56" background="surface_subtle">
+                  <column grow="1" main="center" cross="center">
+                    <text size="sm" foreground="text_muted">{s.initials}</text>
+                  </column>
+                </panel>
+              </else>
+            </panel>
+          </for>
+        </row>
+      </if>
+    </column>
+  </if>
+</column>

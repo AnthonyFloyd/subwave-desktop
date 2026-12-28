@@ -11,8 +11,9 @@ running in the background. Returning to either window should answer
   respect an explicit tune-out.
 - **One listening session.** The compact player and main window share
   station, audio, volume and track state. Keep Close and Expand icon-only
-  with useful labels. Close exits from either toolbar. Expand restores the
-  main player without interrupting audio.
+  with useful labels. Close exits from either toolbar. Minimize sends the
+  visible window to the taskbar. Expand restores the main player without
+  interrupting audio.
 - **Listen without managing a station.** Keep station administration,
   hosting and broadcasting in station tools. The existing **Never play
   again** workflow requires separate pairing and explicit confirmation of

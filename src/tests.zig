@@ -45,6 +45,7 @@ const player_stage_markup = @embedFile("views/player-stage.native");
 const player_panel_markup = @embedFile("views/player-panel.native");
 const player_deck_markup = @embedFile("views/player-deck.native");
 const player_sheets_markup = @embedFile("views/player-sheets.native");
+const player_focus_markup = @embedFile("views/player-focus.native");
 
 // `main()` registers the app icon table before any view builds; the suite has
 // no main(), so without this every `icon="app:logo"` in the fragments below
@@ -85,7 +86,7 @@ test "player fragments build and lay out (every panel + sheets)" {
     var model: Model = .{};
     model.phase = .player;
     model.sidebar_open = true;
-    inline for (.{ player_top_markup, player_sidebar_markup, player_stage_markup, player_deck_markup }) |source| {
+    inline for (.{ player_top_markup, player_sidebar_markup, player_stage_markup, player_deck_markup, player_focus_markup }) |source| {
         var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena_state.deinit();
         try buildAndLayout(arena_state.allocator(), source, &model, 980, 660);
@@ -294,7 +295,8 @@ test "a long show and context line elide instead of pushing the masthead buttons
             text_end = @max(text_end, node.frame.x + node.frame.width);
         }
         const close = std.mem.eql(u8, label, "Close SUB/WAVE");
-        if (close or std.mem.eql(u8, label, "Mini player") or
+        const minimize = std.mem.eql(u8, label, "Minimize");
+        if (close or minimize or std.mem.eql(u8, label, "Mini player") or
             std.mem.eql(u8, label, "Back panel") or std.mem.eql(u8, label, "Always on Top"))
         {
             buttons += 1;
@@ -302,9 +304,14 @@ test "a long show and context line elide instead of pushing the masthead buttons
             try testing.expect(node.frame.width > 0);
             try testing.expect(node.frame.x + node.frame.width <= min_width - model.chrome_trailing + 0.5);
             if (close) try expectCloseButton(&model, tree, node.widget);
+            if (minimize) {
+                try testing.expectEqualStrings("app:minimize", node.widget.icon);
+                const action = tree.msgFor(node.widget.id, .press) orelse return error.MissingMinimizeAction;
+                try testing.expect(action == .minimize_window);
+            }
         }
     }
-    try testing.expectEqual(@as(usize, if (model.pin_offered()) 4 else 3), buttons);
+    try testing.expectEqual(@as(usize, if (model.pin_offered()) 5 else 4), buttons);
 }
 
 const model_dial_stops_len = @typeInfo(@TypeOf(Model.dial_stops)).array.len;
@@ -492,6 +499,7 @@ test "station access warnings and diagnostics build at the minimum window size" 
     {
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
+        model.sidebar_open = true;
         try buildAndLayout(arena.allocator(), player_sidebar_markup, &model, 880, 560);
     }
 }
@@ -527,11 +535,12 @@ test "lock view builds in prompt, error, and checking states" {
     try testing.expect(layout.nodes.len > 0);
 }
 
-test "the mini pin reflects the shared state and leaves Expand and Close reachable at 420 points" {
+test "the mini pin reflects the shared state and leaves Expand, Minimize and Close reachable at 420 points" {
     registerAppIcons();
     var model: Model = .{ .phase = .player, .mini_open = true, .station_name = "An exceptionally long community radio station name", .transport = .playing, .stream_online = true };
     model.like_available = true;
     model.heard_song = "song1";
+    model.chrome_trailing = 138;
     for ([_]bool{ false, true }) |pinned| {
         model.always_on_top = pinned;
         var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
@@ -544,6 +553,7 @@ test "the mini pin reflects the shared state and leaves Expand and Close reachab
         const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, 420, 168), &nodes);
         var pin = false;
         var expand = false;
+        var minimize = false;
         var close = false;
         var thumbs_down = false;
         for (layout.nodes) |node| {
@@ -554,14 +564,20 @@ test "the mini pin reflects the shared state and leaves Expand and Close reachab
                 try testing.expect(node.frame.width > 0 and node.frame.x >= 0);
             } else if (std.mem.eql(u8, label, "Open full player")) {
                 expand = true;
-                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420.5);
+                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420 - model.chrome_trailing + 0.5);
                 try testing.expectEqualStrings("external-link", node.widget.icon);
                 try testing.expectEqualStrings("", node.widget.text);
                 const action = tree.msgFor(node.widget.id, .press) orelse return error.MissingExpandAction;
                 try testing.expect(action == .expand_mini);
+            } else if (std.mem.eql(u8, label, "Minimize")) {
+                minimize = true;
+                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420 - model.chrome_trailing + 0.5);
+                try testing.expectEqualStrings("app:minimize", node.widget.icon);
+                const action = tree.msgFor(node.widget.id, .press) orelse return error.MissingMinimizeAction;
+                try testing.expect(action == .minimize_window);
             } else if (std.mem.eql(u8, label, "Close SUB/WAVE")) {
                 close = true;
-                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420.5);
+                try testing.expect(node.frame.width > 0 and node.frame.x + node.frame.width <= 420 - model.chrome_trailing + 0.5);
                 try expectCloseButton(&model, tree, node.widget);
             } else if (std.mem.eql(u8, label, "Never play again")) {
                 thumbs_down = true;
@@ -570,6 +586,7 @@ test "the mini pin reflects the shared state and leaves Expand and Close reachab
         }
         try testing.expectEqual(model.pin_offered(), pin);
         try testing.expect(expand);
+        try testing.expect(minimize);
         try testing.expect(close);
         try testing.expect(thumbs_down);
     }
@@ -732,4 +749,140 @@ test "lyrics fit the LIVE stage from the minimum window up" {
             }
         }
     }
+}
+
+test "header Stations mark and logo stay visible at the minimum width" {
+    const min_width: f32 = 880;
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var model: Model = .{ .phase = .player, .station_name = "A Rather Long Community Station Name" };
+    model.chrome_leading = 78;
+    model.chrome_trailing = 138;
+    registerAppIcons();
+    var view = try AppMarkup.init(arena, player_top_markup);
+    var ui = AppUi.init(arena);
+    const tree = try ui.finalize(try view.build(&ui, &model));
+    var nodes: [1024]canvas.WidgetLayoutNode = undefined;
+    const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, min_width, 560), &nodes);
+    var stations = false;
+    var logo = false;
+    for (layout.nodes) |node| {
+        try testing.expect(node.frame.x + node.frame.width <= min_width + 0.5);
+        if (std.mem.eql(u8, node.widget.semantics.label, "Stations")) {
+            stations = true;
+            try testing.expect(node.frame.width > 0);
+            try testing.expect(node.frame.x >= model.chrome_leading);
+        }
+        if (node.widget.kind == .icon and std.mem.eql(u8, node.widget.icon, "app:logo")) {
+            logo = true;
+            try testing.expect(node.frame.width > 0);
+        }
+    }
+    try testing.expect(stations);
+    try testing.expect(logo);
+}
+
+test "station list header carries the logo" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var model: Model = .{ .phase = .player, .sidebar_open = true, .station_name = "Night Bus" };
+    registerAppIcons();
+    var view = try AppMarkup.init(arena, player_sidebar_markup);
+    var ui = AppUi.init(arena);
+    const tree = try ui.finalize(try view.build(&ui, &model));
+    var nodes: [1024]canvas.WidgetLayoutNode = undefined;
+    const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, 880, 560), &nodes);
+    var logo = false;
+    var stations = false;
+    for (layout.nodes) |node| {
+        if (node.widget.kind == .icon and std.mem.eql(u8, node.widget.icon, "app:logo")) logo = true;
+        if (node.widget.kind == .text and std.mem.eql(u8, node.widget.text, "Stations")) stations = true;
+    }
+    try testing.expect(logo);
+    try testing.expect(stations);
+}
+
+test "theme sheet back button sits on the masthead drag band and returns to the panel" {
+    const views = @import("views.zig");
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var model: Model = .{ .phase = .player, .sheet = .themes, .transport = .playing };
+    model.station_name = "Night Bus Radio";
+    model.chrome_trailing = 138;
+    registerAppIcons();
+    var ui = AppUi.init(arena);
+    const tree = try ui.finalize(views.rootView(&ui, &model));
+    var nodes: [2048]canvas.WidgetLayoutNode = undefined;
+    const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, 880, 560), &nodes);
+
+    var drag_frame: ?native_sdk.geometry.RectF = null;
+    var back_frame: ?native_sdk.geometry.RectF = null;
+    var back_id: canvas.ObjectId = 0;
+    var close_id: canvas.ObjectId = 0;
+    for (layout.nodes) |node| {
+        if (node.widget.window_drag) drag_frame = node.frame;
+        if (std.mem.eql(u8, node.widget.semantics.label, "Back panel") and node.widget.kind == .button) {
+            // The masthead control shares this label. The leaf sheet's back
+            // button is the one that sits on the right-hand sheet.
+            if (back_frame == null or node.frame.x > back_frame.?.x) {
+                back_frame = node.frame;
+                back_id = node.widget.id;
+            }
+        }
+        if (std.mem.eql(u8, node.widget.semantics.label, "Close") and node.widget.kind == .button) {
+            close_id = node.widget.id;
+        }
+    }
+    try testing.expect(drag_frame != null);
+    try testing.expect(back_frame != null);
+    try testing.expect(back_id != 0);
+    try testing.expect(close_id != 0);
+    try testing.expect(drag_frame.?.intersects(back_frame.?));
+
+    const action = tree.msgFor(back_id, .press) orelse return error.MissingBackAction;
+    try testing.expect(action == .open_panel);
+    const close_action = tree.msgFor(close_id, .press) orelse return error.MissingCloseAction;
+    try testing.expect(close_action == .close_sheet);
+}
+
+test "player chrome lays out at the minimum and a shorter height" {
+    const views = @import("views.zig");
+    var model: Model = .{ .phase = .player, .sidebar_open = true, .sheet = .panel, .transport = .playing };
+    model.station_name = "Night Bus Radio";
+    model.title = "Night Drive";
+    model.artist = "The Midnight";
+    model.chrome_trailing = 138;
+    registerAppIcons();
+    for ([_][2]f32{ .{ 880, 560 }, .{ 880, 480 } }) |size| {
+        var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        var ui = AppUi.init(arena);
+        const tree = try ui.finalize(views.rootView(&ui, &model));
+        var nodes: [2048]canvas.WidgetLayoutNode = undefined;
+        const layout = try canvas.layoutWidgetTree(tree.root, native_sdk.geometry.RectF.init(0, 0, size[0], size[1]), &nodes);
+        try testing.expect(layout.nodes.len > 0);
+        try buildAndLayout(arena, player_top_markup, &model, size[0], size[1]);
+        try buildAndLayout(arena, player_deck_markup, &model, size[0], size[1]);
+        try buildAndLayout(arena, player_sheets_markup, &model, size[0], size[1]);
+        model.focus_open = true;
+        try buildAndLayout(arena, player_focus_markup, &model, size[0], size[1]);
+        model.focus_open = false;
+    }
+}
+
+test "Focus view lays out with missing art and lyrics" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    var model: Model = .{ .phase = .player, .focus_open = true, .transport = .playing };
+    model.title = "Night Drive";
+    model.artist = "The Midnight";
+    model.history_rows[0] = .{ .title = "Prev", .artist = "A", .sid = "prev" };
+    model.history_count = 1;
+    model.upcoming_rows[0] = .{ .title = "Next", .artist = "B", .sid = "next" };
+    model.upcoming_count = 1;
+    try buildAndLayout(arena_state.allocator(), player_focus_markup, &model, 880, 560);
 }

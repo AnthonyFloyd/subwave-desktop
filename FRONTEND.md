@@ -11,7 +11,7 @@ tray events. [model.zig](src/model.zig) supplies shared fields and receives
 | --- | --- |
 | First run | [onboarding](src/views/onboarding.native) handles station discovery, URL entry, validation and retry. |
 | Private station | [lock](src/views/lock.native) replaces the main player until listener access succeeds. |
-| Main window | [top](src/views/player-top.native) and [sidebar](src/views/player-sidebar.native) handle navigation and stations. [stage](src/views/player-stage.native) shows LIVE. [panel](src/views/player-panel.native) handles other sections. [deck](src/views/player-deck.native) holds playback controls and [sheets](src/views/player-sheets.native) holds overlays. |
+| Main window | [top](src/views/player-top.native) and [sidebar](src/views/player-sidebar.native) handle navigation and stations. [stage](src/views/player-stage.native) shows LIVE. [panel](src/views/player-panel.native) handles other sections. [deck](src/views/player-deck.native) holds playback controls and [sheets](src/views/player-sheets.native) holds overlays. [Focus](src/views/player-focus.native) replaces the player chrome during playback. |
 | Compact window | [mini](src/views/mini.native) shares playback state and provides direct controls. |
 
 ## Adding a control
@@ -22,6 +22,8 @@ tray events. [model.zig](src/model.zig) supplies shared fields and receives
 2. Use SDK icons or the [app icons](src/icons/) registered in `main.zig`.
    Follow `icon="x" label="Close SUB/WAVE" on-press="quit_app"`. Keep the
    compact `expand_mini` label “Open full player” and omit visible text.
+   Minimize uses `icon="app:minimize" label="Minimize" on-press="minimize_window"`
+   and sends the visible window to the taskbar.
 3. Use the [theme tokens](src/theme.zig) and [color parser](src/color.zig).
    The station can override seven colors. Check legibility under light and
    dark themes. Pair color changes with an icon, label or status message.
@@ -34,7 +36,8 @@ tray events. [model.zig](src/model.zig) supplies shared fields and receives
 - Check the main window at 980×660 and its 880×560 minimum, plus the
   420×168 mini player. Keep `chrome_leading` and `chrome_trailing` clear
   for host controls. Check dragging, pinning and native caption buttons
-  with Windows title bars on and off, and macOS title bar insets.
+  with Windows title bars on and off, and macOS title bar insets. Check
+  Focus at the same sizes, including missing cover or lyrics.
 - Let long metadata shrink using `min-width="0"` and single-line ellipsis.
   Keep controls reachable with long station names, no cover, no lyrics
   and an offline station. Supply square artwork or the initials fallback.

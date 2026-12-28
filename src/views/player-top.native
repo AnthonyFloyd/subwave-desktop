@@ -42,6 +42,10 @@
       <tooltip anchor="below">Back panel</tooltip>
     </stack>
     <stack>
+      <button variant="ghost" icon="app:minimize" label="Minimize" on-press="minimize_window"/>
+      <tooltip anchor="below">Minimize</tooltip>
+    </stack>
+    <stack>
       <button variant="ghost" icon="x" label="Close SUB/WAVE" on-press="quit_app"/>
       <tooltip anchor="below">Quit SUB/WAVE</tooltip>
     </stack>

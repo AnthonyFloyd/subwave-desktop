@@ -26,6 +26,7 @@ const PlayerStage = canvas.CompiledMarkupView(Model, Msg, @embedFile("views/play
 const PlayerPanel = canvas.CompiledMarkupView(Model, Msg, @embedFile("views/player-panel.native"));
 const PlayerDeck = canvas.CompiledMarkupView(Model, Msg, @embedFile("views/player-deck.native"));
 const PlayerSheets = canvas.CompiledMarkupView(Model, Msg, @embedFile("views/player-sheets.native"));
+const PlayerFocus = canvas.CompiledMarkupView(Model, Msg, @embedFile("views/player-focus.native"));
 
 // Main-window root: setup until a station is tuned, then the player — unless
 // a privacy lock is engaged without a validated password, in which case the
@@ -47,17 +48,18 @@ pub fn windowView(ui: *Ui, model: *const Model, window_label: []const u8) Ui.Nod
 
 // ------------------------------------------------------------ player compose
 fn playerView(ui: *Ui, model: *const Model) Ui.Node {
-    // Middle row: [sidebar] · stage · [panel] — conditional set in an arena
-    // slice (fragment roots carry their own separators).
-    const mid = ui.arena.alloc(Ui.Node, 3) catch {
+    if (model.focus_open) {
+        return ui.column(.{ .grow = 1 }, .{
+            PlayerFocus.build(ui, model),
+        });
+    }
+    // Middle row: stage · [panel]. Stations open as a sheet so Escape can
+    // dismiss the list even while the address field is focused.
+    const mid = ui.arena.alloc(Ui.Node, 2) catch {
         ui.failed = true;
         return ui.column(.{}, .{});
     };
     var n: usize = 0;
-    if (model.sidebar_open) {
-        mid[n] = PlayerSidebar.build(ui, model);
-        n += 1;
-    }
     mid[n] = PlayerStage.build(ui, model);
     n += 1;
     if (model.panel_open()) {
@@ -69,5 +71,6 @@ fn playerView(ui: *Ui, model: *const Model) Ui.Node {
         ui.row(.{ .grow = 1 }, .{mid[0..n]}),
         PlayerDeck.build(ui, model),
         PlayerSheets.build(ui, model),
+        PlayerSidebar.build(ui, model),
     });
 }

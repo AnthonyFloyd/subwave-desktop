@@ -6,7 +6,7 @@
 const std = @import("std");
 const links = @import("links.zig");
 
-pub const version = "0.12.0";
+pub const version = "0.13.0";
 
 pub const release_api_url = "https://api.github.com/repos/" ++ links.release_repo ++ "/releases/latest";
 /// The static releases/latest page always shows the newest build, so the

@@ -22,6 +22,10 @@
       <tooltip anchor="below">Open full player</tooltip>
     </stack>
     <stack>
+      <button variant="ghost" size="sm" icon="app:minimize" label="Minimize" on-press="minimize_window"/>
+      <tooltip anchor="below">Minimize</tooltip>
+    </stack>
+    <stack>
       <button variant="ghost" size="sm" icon="x" label="Close SUB/WAVE" on-press="quit_app"/>
       <tooltip anchor="below">Quit SUB/WAVE</tooltip>
     </stack>

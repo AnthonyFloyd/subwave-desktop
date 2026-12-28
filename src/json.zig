@@ -107,6 +107,7 @@ pub const QueueEntry = struct {
     title: ?[]const u8 = null,
     artist: ?[]const u8 = null,
     requestedBy: ?[]const u8 = null,
+    subsonic_id: ?[]const u8 = null,
     t: ?[]const u8 = null, // ISO timestamp on history entries
     startedAt: ?[]const u8 = null,
     queuedAt: ?[]const u8 = null,
@@ -373,10 +374,12 @@ test "listener timing fields decode alongside unknown public payload fields" {
     defer parsed.deinit();
     try std.testing.expectEqual(@as(f64, 22.5), parsed.value.stream.?.bufferSeconds.?.float);
     const state = try parse(StationState, std.testing.allocator,
-        \\{"current":{"title":"Song","artist":"Artist","subsonic_id":"song","startedAt":"2026-10-09T12:00:00Z","source":"auto"},"future":true}
+        \\{"current":{"title":"Song","artist":"Artist","subsonic_id":"song","startedAt":"2026-10-09T12:00:00Z","source":"auto"},"history":[{"title":"Prev","artist":"A","subsonic_id":"prev"}],"upcoming":[{"title":"Next","subsonic_id":"next"}],"future":true}
     );
     defer state.deinit();
     try std.testing.expectEqualStrings("2026-10-09T12:00:00Z", state.value.current.?.startedAt.?);
+    try std.testing.expectEqualStrings("prev", state.value.history.?[0].subsonic_id.?);
+    try std.testing.expectEqualStrings("next", state.value.upcoming.?[0].subsonic_id.?);
     const session = try parse(Session, std.testing.allocator,
         \\{"messages":[{"t":123,"role":"segment","kind":"link","text":"Goodnight","meta":{"airedAt":"2026-10-09T12:00:00Z","durationMs":12000,"carried":true,"personaName":"Bob","trackId":"song","internal":{}}},{"role":"event","kind":"show-boundary","meta":{"boundary":{"at":"2026-10-09T12:00:00Z","show":"Blue Hour","persona":"Heer","fromSessionId":"prev"}}}]}
     );

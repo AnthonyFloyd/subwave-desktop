@@ -5,7 +5,7 @@ For a first listening session see [Tune in](product-specs/new-user-onboarding.md
 
 | Question | Guides |
 | --- | --- |
-| What belongs in this fork? | [Requirements](product-specs/requirements.md) · [Design principles](../DESIGN.md) · [Feature parity](feature-parity.md) |
+| What belongs in this fork? | [Requirements](product-specs/requirements.md) · [Focus and media](product-specs/focus-and-media.md) · [Design principles](../DESIGN.md) · [Feature parity](feature-parity.md) |
 | Where does a change belong? | [Architecture](../ARCHITECTURE.md) · [Native UI](../FRONTEND.md) · [Listener timing](design-docs/listener-time.md) |
 | What survives a restart? | [Player data](../DATA.md) · [Storage snapshot](generated/db-schema.md) · [Security](../SECURITY.md) |
 | How do I reproduce a bug or ship a build? | [Reliability](../RELIABILITY.md) · [Testing](../TESTING.md) · [Operations](../OPERATIONS.md) |

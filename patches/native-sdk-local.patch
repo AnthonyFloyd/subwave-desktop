@@ -1,6 +1,55 @@
---- a/src/platform/linux/gtk_host.c	2026-11-15 10:45:00
-+++ b/src/platform/linux/gtk_host.c	2026-11-15 10:45:00
-@@ -1063,6 +1063,41 @@
+diff --git a/build/app.zig b/build/app.zig
+index 1066e65..2a72325 100644
+--- a/build/app.zig
++++ b/build/app.zig
+@@ -2048,6 +2048,12 @@ pub fn addAppArtifacts(b: *std.Build, dep: *std.Build.Dependency, app_options: A
+     if (target.result.os.tag == .windows and app_optimize != .Debug) {
+         exe.subsystem = .windows;
+     }
++    if (target.result.os.tag == .windows and appFileExists(b, app_options.app_root, "src/windows.rc")) {
++        exe.root_module.addWin32ResourceFile(.{
++            .file = b.path(appPath(b, app_options.app_root, "src/windows.rc")),
++            .include_paths = &.{b.path(appPath(b, app_options.app_root, "assets"))},
++        });
++    }
+     linkPlatform(b, dep, target, app_mod, exe, selected_platform, web_engine, web_layer, cef_dir, cef_auto_install);
+     const install = b.addInstallArtifact(exe, .{});
+     b.getInstallStep().dependOn(&install.step);
+diff --git a/src/app_runner/root.zig b/src/app_runner/root.zig
+index d1ed2d4..7c4bb9f 100644
+--- a/src/app_runner/root.zig
++++ b/src/app_runner/root.zig
+@@ -59,6 +59,9 @@ pub const RunOptions = struct {
+     default_frame: native_sdk.geometry.RectF = native_sdk.geometry.RectF.init(0, 0, 1100, 760),
+     restore_state: bool = true,
+     restore_policy: native_sdk.WindowRestorePolicy = .clamp_to_visible_screen,
++    // Scene-first apps can select platform-specific chrome before host creation.
++    startup_titlebar: ?native_sdk.WindowTitlebarStyle = null,
++    startup_always_on_top: ?bool = null,
+     initial_placement: native_sdk.WindowInitialPlacement = .default,
+     bridge: ?native_sdk.BridgeDispatcher = null,
+     builtin_bridge: native_sdk.BridgePolicy = .{},
+@@ -129,13 +132,13 @@ pub const RunOptions = struct {
+             // never flashes a blank window.
+             info.main_window.default_frame = manifestShellStartupFrame(info.main_window.default_frame);
+             info.main_window.restore_state = manifestShellStartupRestoreState(info.main_window.restore_state);
+-            info.main_window.titlebar = manifestShellStartupTitlebar();
++            info.main_window.titlebar = self.startup_titlebar orelse manifestShellStartupTitlebar();
+             info.main_window.resizable = manifestShellStartupResizable();
+             info.main_window.restore_policy = manifestShellStartupRestorePolicy(info.main_window.restore_policy);
+             info.main_window.initial_placement = manifestShellStartupInitialPlacement(info.main_window.initial_placement);
+             info.main_window.show = manifestShellStartupShowMode();
+             info.main_window.transparent = manifestShellStartupBool("transparent", false);
+-            info.main_window.always_on_top = manifestShellStartupBool("always_on_top", false);
++            info.main_window.always_on_top = self.startup_always_on_top orelse manifestShellStartupBool("always_on_top", false);
+             info.main_window.click_through = manifestShellStartupBool("click_through", false);
+             info.main_window.activate_on_show = manifestShellStartupBool("activate_on_show", true);
+             info.main_window.allows_fullscreen = manifestShellStartupBool("allows_fullscreen", true);
+diff --git a/src/platform/linux/gtk_host.c b/src/platform/linux/gtk_host.c
+index fe8a23e..58af340 100644
+--- a/src/platform/linux/gtk_host.c
++++ b/src/platform/linux/gtk_host.c
+@@ -1063,6 +1063,41 @@ static void native_sdk_gpu_im_preedit_changed(GtkIMContext *context, gpointer da
      g_free(preedit);
  }
  
@@ -42,7 +91,7 @@
  static double native_sdk_gpu_surface_width(native_sdk_gtk_native_view_t *view) {
      int width = view->widget ? gtk_widget_get_width(view->widget) : 0;
      if (width > 0) return (double)width;
-@@ -1120,7 +1155,7 @@
+@@ -1120,7 +1155,7 @@ static void native_sdk_gpu_surface_scale_changed(GObject *object, GParamSpec *ps
      const double width = native_sdk_gpu_surface_width(view);
      const double height = native_sdk_gpu_surface_height(view);
      if (width <= 0 || height <= 0) return;
@@ -51,7 +100,7 @@
      if (native_sdk_gpu_surface_sync_geometry(view, width, height, scale)) {
          gtk_widget_queue_draw(view->widget);
      }
-@@ -1160,7 +1195,7 @@
+@@ -1160,7 +1195,7 @@ static void native_sdk_gpu_surface_emit_frame(native_sdk_gtk_native_view_t *view
  
      const double width = native_sdk_gpu_surface_width(view);
      const double height = native_sdk_gpu_surface_height(view);
@@ -60,7 +109,7 @@
      if (width <= 0 || height <= 0) return;
  
      (void)native_sdk_gpu_surface_sync_geometry(view, width, height, scale);
-@@ -1270,7 +1305,7 @@
+@@ -1270,7 +1305,7 @@ static void native_sdk_gpu_surface_resized(GtkDrawingArea *area, int width, int
      const double logical_width = native_sdk_gpu_surface_width(view);
      const double logical_height = native_sdk_gpu_surface_height(view);
      if (logical_width <= 0 || logical_height <= 0) return;
@@ -69,7 +118,7 @@
      if (native_sdk_gpu_surface_sync_geometry(view, logical_width, logical_height, scale)) {
          gtk_widget_queue_draw(view->widget);
      }
-@@ -1285,18 +1320,29 @@
+@@ -1285,18 +1320,29 @@ static void native_sdk_gpu_surface_draw(GtkDrawingArea *area, cairo_t *cr, int w
          return;
      }
      cairo_save(cr);
@@ -110,7 +159,7 @@
          cairo_set_source_surface(cr, surface, 0, 0);
          cairo_pattern_set_filter(cairo_get_source(cr), exact ? CAIRO_FILTER_NEAREST : CAIRO_FILTER_BILINEAR);
      } else {
-@@ -2574,7 +2620,7 @@
+@@ -2574,7 +2620,7 @@ static void native_sdk_emit_window_frame(native_sdk_gtk_host_t *host, native_sdk
      int w = 0, h = 0;
      native_sdk_window_content_size(win, &w, &h);
      GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win->gtk_window));
@@ -119,7 +168,7 @@
      int focused = gtk_window_is_active(win->gtk_window) ? 1 : 0;
      native_sdk_emit(host, (native_sdk_gtk_event_t){
          .kind = NATIVE_SDK_GTK_EVENT_WINDOW_FRAME,
-@@ -2597,7 +2643,7 @@
+@@ -2597,7 +2643,7 @@ static void native_sdk_emit_resize(native_sdk_gtk_host_t *host, native_sdk_gtk_w
      int w = 0, h = 0;
      native_sdk_window_content_size(win, &w, &h);
      GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win->gtk_window));
@@ -128,7 +177,7 @@
      native_sdk_emit(host, (native_sdk_gtk_event_t){
          .kind = NATIVE_SDK_GTK_EVENT_RESIZE,
          .window_id = win->id,
-@@ -2742,7 +2788,7 @@
+@@ -2742,7 +2788,7 @@ static gboolean native_sdk_frame_tick(gpointer data) {
          const double w = (double)gtk_widget_get_width(GTK_WIDGET(win->gtk_window));
          const double h = (double)gtk_widget_get_height(GTK_WIDGET(win->gtk_window));
          GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win->gtk_window));
@@ -137,37 +186,12 @@
          if (w > 0 && h > 0 && (w != win->emitted_width || h != win->emitted_height || scale != win->emitted_scale)) {
              win->emitted_width = w;
              win->emitted_height = h;
---- a/src/app_runner/root.zig
-+++ b/src/app_runner/root.zig
-@@ -59,6 +59,9 @@
-     default_frame: native_sdk.geometry.RectF = native_sdk.geometry.RectF.init(0, 0, 1100, 760),
-     restore_state: bool = true,
-     restore_policy: native_sdk.WindowRestorePolicy = .clamp_to_visible_screen,
-+    // Scene-first apps can select platform-specific chrome before host creation.
-+    startup_titlebar: ?native_sdk.WindowTitlebarStyle = null,
-+    startup_always_on_top: ?bool = null,
-     initial_placement: native_sdk.WindowInitialPlacement = .default,
-     bridge: ?native_sdk.BridgeDispatcher = null,
-     builtin_bridge: native_sdk.BridgePolicy = .{},
-@@ -129,13 +132,13 @@
-             // never flashes a blank window.
-             info.main_window.default_frame = manifestShellStartupFrame(info.main_window.default_frame);
-             info.main_window.restore_state = manifestShellStartupRestoreState(info.main_window.restore_state);
--            info.main_window.titlebar = manifestShellStartupTitlebar();
-+            info.main_window.titlebar = self.startup_titlebar orelse manifestShellStartupTitlebar();
-             info.main_window.resizable = manifestShellStartupResizable();
-             info.main_window.restore_policy = manifestShellStartupRestorePolicy(info.main_window.restore_policy);
-             info.main_window.initial_placement = manifestShellStartupInitialPlacement(info.main_window.initial_placement);
-             info.main_window.show = manifestShellStartupShowMode();
-             info.main_window.transparent = manifestShellStartupBool("transparent", false);
--            info.main_window.always_on_top = manifestShellStartupBool("always_on_top", false);
-+            info.main_window.always_on_top = self.startup_always_on_top orelse manifestShellStartupBool("always_on_top", false);
-             info.main_window.click_through = manifestShellStartupBool("click_through", false);
-             info.main_window.activate_on_show = manifestShellStartupBool("activate_on_show", true);
-             info.main_window.allows_fullscreen = manifestShellStartupBool("allows_fullscreen", true);
+diff --git a/src/platform/windows/gpu_surface_renderer.cpp b/src/platform/windows/gpu_surface_renderer.cpp
+index f583453..a9e6377 100644
 --- a/src/platform/windows/gpu_surface_renderer.cpp
 +++ b/src/platform/windows/gpu_surface_renderer.cpp
-@@ -1197,6 +1197,8 @@
+@@ -1196,8 +1196,10 @@ private:
+             static_cast<FLOAT>(96.0 * scale_), static_cast<FLOAT>(96.0 * scale_),
              D2D1_RENDER_TARGET_USAGE_NONE,
              D2D1_FEATURE_LEVEL_DEFAULT);
 +        // paint() copies only the invalidated rectangles from backing_bitmap_.
@@ -177,22 +201,176 @@
 +            hwnd_, D2D1::SizeU(width, height), D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS);
          return SUCCEEDED(renderer_->d2dFactory()->CreateHwndRenderTarget(properties, hwnd_properties, &window_target_));
      }
---- a/build/app.zig
-+++ b/build/app.zig
-@@ -2049,4 +2049,10 @@
-         exe.subsystem = .windows;
-     }
-+    if (target.result.os.tag == .windows and appFileExists(b, app_options.app_root, "src/windows.rc")) {
-+        exe.root_module.addWin32ResourceFile(.{
-+            .file = b.path(appPath(b, app_options.app_root, "src/windows.rc")),
-+            .include_paths = &.{b.path(appPath(b, app_options.app_root, "assets"))},
-+        });
-+    }
-     linkPlatform(b, dep, target, app_mod, exe, selected_platform, web_engine, web_layer, cef_dir, cef_auto_install);
-     const install = b.addInstallArtifact(exe, .{});
+ 
+diff --git a/src/platform/windows/webview2_host.cpp b/src/platform/windows/webview2_host.cpp
+index 9fd5d49..c7ca294 100644
 --- a/src/platform/windows/webview2_host.cpp
 +++ b/src/platform/windows/webview2_host.cpp
-@@ -838,4 +838,7 @@
+@@ -9,6 +9,133 @@
+ #include <wincodec.h>
+ #include <uxtheme.h>
+ #include <dwmapi.h>
++#include <roapi.h>
++#include <winstring.h>
++#include <wrl/client.h>
++#include <inspectable.h>
++#include <SystemMediaTransportControlsInterop.h>
++#include <shcore.h>
++#include <propkey.h>
++#include <propvarutil.h>
++
++/* Zig's Windows target uses MinGW headers, which omit the WinRT media
++ * headers. These ABI declarations are the SMTC subset the host calls. */
++#ifndef EventRegistrationToken_DEFINED
++typedef struct EventRegistrationToken {
++    __int64 value;
++} EventRegistrationToken;
++#define EventRegistrationToken_DEFINED
++#endif
++
++namespace smtc_abi {
++enum MediaPlaybackStatus {
++    MediaPlaybackStatus_Closed = 0,
++    MediaPlaybackStatus_Playing = 3,
++    MediaPlaybackStatus_Paused = 4,
++};
++enum MediaPlaybackType { MediaPlaybackType_Music = 1 };
++enum SystemMediaTransportControlsButton {
++    SystemMediaTransportControlsButton_Play = 0,
++    SystemMediaTransportControlsButton_Pause = 1,
++};
++
++MIDL_INTERFACE("905a0fe1-bc53-11df-8c49-001e4fc686da")
++IRandomAccessStream : public IInspectable {};
++
++MIDL_INTERFACE("33ee3134-1dd6-4e3a-8067-d1c162e8642b")
++IRandomAccessStreamReference : public IInspectable {};
++
++MIDL_INTERFACE("6bbf0c59-d0a0-4d26-92a0-f978e1d18e7b")
++IMusicDisplayProperties : public IInspectable {
++    virtual HRESULT STDMETHODCALLTYPE get_Title(HSTRING *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_Title(HSTRING value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_AlbumArtist(HSTRING *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_AlbumArtist(HSTRING value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_Artist(HSTRING *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_Artist(HSTRING value) = 0;
++};
++
++MIDL_INTERFACE("b7f47116-a56f-4dc8-9e11-92031f4a87c2")
++ISystemMediaTransportControlsButtonPressedEventArgs : public IInspectable {
++    virtual HRESULT STDMETHODCALLTYPE get_Button(SystemMediaTransportControlsButton *value) = 0;
++};
++
++MIDL_INTERFACE("8abbc53e-fa55-4ecf-ad8e-c984e5dd1550")
++ISystemMediaTransportControlsDisplayUpdater : public IInspectable {
++    virtual HRESULT STDMETHODCALLTYPE get_Type(MediaPlaybackType *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_Type(MediaPlaybackType value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_AppMediaId(HSTRING *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_AppMediaId(HSTRING value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_Thumbnail(IRandomAccessStreamReference **value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_Thumbnail(IRandomAccessStreamReference *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_MusicProperties(IMusicDisplayProperties **value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_VideoProperties(IInspectable **value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_ImageProperties(IInspectable **value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE CopyFromFileAsync(MediaPlaybackType type, IInspectable *source, IInspectable **operation) = 0;
++    virtual HRESULT STDMETHODCALLTYPE ClearAll(void) = 0;
++    virtual HRESULT STDMETHODCALLTYPE Update(void) = 0;
++};
++
++MIDL_INTERFACE("99fa3ff4-1742-42a6-902e-087d41f965ec")
++ISystemMediaTransportControls : public IInspectable {
++    virtual HRESULT STDMETHODCALLTYPE get_PlaybackStatus(MediaPlaybackStatus *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_PlaybackStatus(MediaPlaybackStatus value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_DisplayUpdater(ISystemMediaTransportControlsDisplayUpdater **value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_SoundLevel(int *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsPlayEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsPlayEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsStopEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsStopEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsPauseEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsPauseEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsRecordEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsRecordEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsFastForwardEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsFastForwardEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsRewindEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsRewindEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsPreviousEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsPreviousEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsNextEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsNextEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsChannelUpEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsChannelUpEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE get_IsChannelDownEnabled(unsigned char *value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_IsChannelDownEnabled(unsigned char value) = 0;
++    virtual HRESULT STDMETHODCALLTYPE add_ButtonPressed(IUnknown *handler, EventRegistrationToken *token) = 0;
++    virtual HRESULT STDMETHODCALLTYPE remove_ButtonPressed(EventRegistrationToken token) = 0;
++    virtual HRESULT STDMETHODCALLTYPE add_PropertyChanged(IUnknown *handler, EventRegistrationToken *token) = 0;
++    virtual HRESULT STDMETHODCALLTYPE remove_PropertyChanged(EventRegistrationToken token) = 0;
++};
++
++MIDL_INTERFACE("857309dc-3fbf-4e7d-986f-ef3b1a07a964")
++IRandomAccessStreamReferenceStatics : public IInspectable {
++    virtual HRESULT STDMETHODCALLTYPE CreateFromFile(IInspectable *file, IRandomAccessStreamReference **streamReference) = 0;
++    virtual HRESULT STDMETHODCALLTYPE CreateFromUri(IInspectable *uri, IRandomAccessStreamReference **streamReference) = 0;
++    virtual HRESULT STDMETHODCALLTYPE CreateFromStream(IRandomAccessStream *stream, IRandomAccessStreamReference **streamReference) = 0;
++};
++
++MIDL_INTERFACE("0557e996-7b23-5bae-aa81-ea0d671143a4")
++ISmtcButtonPressedHandler : public IUnknown {
++    virtual HRESULT STDMETHODCALLTYPE Invoke(ISystemMediaTransportControls *sender, ISystemMediaTransportControlsButtonPressedEventArgs *args) = 0;
++};
++}
++
++#ifdef __CRT_UUID_DECL
++__CRT_UUID_DECL(smtc_abi::IRandomAccessStream, 0x905a0fe1, 0xbc53, 0x11df, 0x8c, 0x49, 0x00, 0x1e, 0x4f, 0xc6, 0x86, 0xda)
++__CRT_UUID_DECL(smtc_abi::IRandomAccessStreamReference, 0x33ee3134, 0x1dd6, 0x4e3a, 0x80, 0x67, 0xd1, 0xc1, 0x62, 0xe8, 0x64, 0x2b)
++__CRT_UUID_DECL(smtc_abi::IMusicDisplayProperties, 0x6bbf0c59, 0xd0a0, 0x4d26, 0x92, 0xa0, 0xf9, 0x78, 0xe1, 0xd1, 0x8e, 0x7b)
++__CRT_UUID_DECL(smtc_abi::ISystemMediaTransportControlsButtonPressedEventArgs, 0xb7f47116, 0xa56f, 0x4dc8, 0x9e, 0x11, 0x92, 0x03, 0x1f, 0x4a, 0x87, 0xc2)
++__CRT_UUID_DECL(smtc_abi::ISystemMediaTransportControlsDisplayUpdater, 0x8abbc53e, 0xfa55, 0x4ecf, 0xad, 0x8e, 0xc9, 0x84, 0xe5, 0xdd, 0x15, 0x50)
++__CRT_UUID_DECL(smtc_abi::ISystemMediaTransportControls, 0x99fa3ff4, 0x1742, 0x42a6, 0x90, 0x2e, 0x08, 0x7d, 0x41, 0xf9, 0x65, 0xec)
++__CRT_UUID_DECL(smtc_abi::IRandomAccessStreamReferenceStatics, 0x857309dc, 0x3fbf, 0x4e7d, 0x98, 0x6f, 0xef, 0x3b, 0x1a, 0x07, 0xa9, 0x64)
++__CRT_UUID_DECL(smtc_abi::ISmtcButtonPressedHandler, 0x0557e996, 0x7b23, 0x5bae, 0xaa, 0x81, 0xea, 0x0d, 0x67, 0x11, 0x43, 0xa4)
++#endif
++
++static const wchar_t RuntimeClass_Windows_Media_SystemMediaTransportControls[] = L"Windows.Media.SystemMediaTransportControls";
++static const wchar_t RuntimeClass_Windows_Storage_Streams_RandomAccessStreamReference[] = L"Windows.Storage.Streams.RandomAccessStreamReference";
+ 
+ #include <stdint.h>
+ #include <stdlib.h>
+@@ -742,11 +869,28 @@ struct Host {
+     AudioCaptureState captures[2];
+     PendingContextMenu context_menu;
+     std::shared_ptr<HostLifetime> lifetime = std::make_shared<HostLifetime>();
++    /* Windows media flyout. Bound lazily to the main player HWND. Button
++     * presses are queued for the app to drain on the UI thread. */
++    Microsoft::WRL::ComPtr<smtc_abi::ISystemMediaTransportControls> smtc;
++    EventRegistrationToken smtc_button_token = {};
++    IUnknown *smtc_button_handler = nullptr;
++    HWND smtc_hwnd = nullptr;
++    volatile LONG smtc_button = 0;
++    std::string smtc_title;
++    std::string smtc_artist;
++    std::string smtc_station;
++    std::string smtc_art;
++    int smtc_enabled = 0;
++    int smtc_playing = 0;
++    int smtc_art_applied = 0;
+ };
+ 
+ static std::string webViewKey(uint64_t window_id, const std::string &label);
+ static void gpuSurfaceRefreshFrameWakeTimer(Host *host);
+ static void gpuSurfaceDestroyFrameWakeTimer(Host *host);
++static bool smtcHandleMediaKey(Host *host, WPARAM wparam);
++static bool smtcHandleAppCommand(Host *host, LPARAM lparam);
++static void smtcRelease(Host *host);
+ 
+ static std::string slice(const char *bytes, size_t len) {
+     return bytes && len > 0 ? std::string(bytes, len) : std::string();
+@@ -837,6 +981,9 @@ static HICON loadNotificationIcon(Host *host, const std::string &icon_path, bool
+             return icon;
          }
      }
 +    if (host) {
@@ -200,7 +378,9 @@
 +    }
      return LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
  }
-@@ -3380,4 +3383,11 @@
+ 
+@@ -3379,6 +3526,13 @@ static LRESULT CALLBACK gpuSurfaceProc(HWND hwnd, UINT message, WPARAM wparam, L
+             Window *chrome_window = nullptr;
              if (host) {
                  auto found = host->windows.find(view->window_id);
 +                if (found != host->windows.end() && found->second.hwnd && windowIsChromeless(found->second)) {
@@ -212,7 +392,34 @@
 +                }
                  if (found != host->windows.end() && found->second.hwnd && windowUsesHiddenTitlebar(found->second)) chrome_window = &found->second;
              }
-@@ -6002,6 +6012,7 @@
+             if (!chrome_window) break;
+@@ -3514,8 +3668,12 @@ static LRESULT CALLBACK gpuSurfaceProc(HWND hwnd, UINT message, WPARAM wparam, L
+             emitGpuSurfaceInput(host, *view, input_kind, x, y, 0, delta_x, delta_y, "", "", gpuModifierFlags());
+             return 0;
+         }
++        case WM_APPCOMMAND:
++            if (smtcHandleAppCommand(host, lparam)) return 0;
++            break;
+         case WM_KEYDOWN:
+         case WM_SYSKEYDOWN: {
++            if (smtcHandleMediaKey(host, wparam)) return 0;
+             /* A fresh keystroke re-disarms the one-shot: a shortcut that
+              * translated to no WM_CHAR (F-keys) must not leave it armed
+              * to eat a later ordinary character. */
+@@ -5734,8 +5892,12 @@ static LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARA
+                 }
+             }
+             break;
++        case WM_APPCOMMAND:
++            if (smtcHandleAppCommand(host, lparam)) return 0;
++            break;
+         case WM_KEYDOWN:
+         case WM_SYSKEYDOWN:
++            if (smtcHandleMediaKey(host, wparam)) return 0;
+             if (host && emitShortcutForHwnd(host, hwnd, wparam)) return 0;
+             break;
+         case WM_COMMAND:
+@@ -6002,6 +6164,7 @@ static ATOM registerClass(Host *host) {
      wc.cbSize = sizeof(wc);
      wc.lpfnWndProc = windowProc;
      wc.hInstance = host->instance;
@@ -220,11 +427,388 @@
      wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
      wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
      wc.lpszClassName = L"NativeSdkWindowsHost";
-@@ -6654,5 +6665,53 @@
+@@ -6017,9 +6180,23 @@ static DWORD windowExtendedStyle(const Window &window) {
+     if (window.transparent || window.click_through) style |= WS_EX_LAYERED;
+     if (window.always_on_top) style |= WS_EX_TOPMOST;
+     if (window.click_through) style |= WS_EX_TRANSPARENT;
++    /* WS_POPUP windows stay off the taskbar unless they opt in. Chromeless
++     * players still need that button so minimize has somewhere to land. */
++    if (windowIsChromeless(window)) style |= WS_EX_APPWINDOW;
+     return style;
+ }
+ 
++static void applyChromelessTaskbarTab(HWND hwnd, bool chromeless) {
++    DWORD ex_style = (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
++    const DWORD next = chromeless ? (ex_style | WS_EX_APPWINDOW) : (ex_style & ~WS_EX_APPWINDOW);
++    if (next != ex_style) SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
++    if (!IsWindowVisible(hwnd)) return;
++    ITaskbarList *taskbar = nullptr;
++    if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar))) || !taskbar) return;
++    if (SUCCEEDED(taskbar->HrInit()) && chromeless) taskbar->AddTab(hwnd);
++    taskbar->Release();
++}
++
+ static bool createNativeWindow(Host *host, Window &window) {
+     /* UpdateLayeredWindow replaces the complete top-level image: Win32
+      * non-client chrome and HMENU pixels are not redirected into it.
+@@ -6041,8 +6218,8 @@ static bool createNativeWindow(Host *host, Window &window) {
+          * no DWM caption buttons, nothing drawn. WS_SYSMENU and
+          * WS_MINIMIZEBOX keep the REAL window verbs alive (taskbar
+          * right-click, the host's close/minimize entrypoints) without
+-         * drawing anything; the resize frame stays when the window is
+-         * resizable. */
++         * drawing anything; WS_EX_APPWINDOW keeps the taskbar button.
++         * The resize frame stays when the window is resizable. */
+         style = WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX;
+         if (window.resizable) style |= WS_THICKFRAME | WS_MAXIMIZEBOX;
+     }
+@@ -6119,6 +6296,325 @@ static bool createNativeWindow(Host *host, Window &window) {
+     return true;
+ }
+ 
++struct SmtcWinRt {
++    using CreateStringFn = HRESULT(WINAPI *)(PCNZWCH, UINT32, HSTRING *);
++    using DeleteStringFn = HRESULT(WINAPI *)(HSTRING);
++    using ActivationFactoryFn = HRESULT(WINAPI *)(HSTRING, REFIID, void **);
++    using StreamOnFileFn = HRESULT(WINAPI *)(PCWSTR, DWORD, REFIID, void **);
++    CreateStringFn create_string = nullptr;
++    DeleteStringFn delete_string = nullptr;
++    ActivationFactoryFn activation_factory = nullptr;
++    StreamOnFileFn stream_on_file = nullptr;
++    bool ready = false;
++};
++
++static SmtcWinRt &smtcWinRt() {
++    static SmtcWinRt api;
++    if (api.ready) return api;
++    HMODULE winrt = LoadLibraryW(L"api-ms-win-core-winrt-l1-1-0.dll");
++    if (!winrt) winrt = LoadLibraryW(L"combase.dll");
++    HMODULE strings = LoadLibraryW(L"api-ms-win-core-winrt-string-l1-1-0.dll");
++    if (!strings) strings = winrt;
++    HMODULE shcore = LoadLibraryW(L"shcore.dll");
++    if (winrt) api.activation_factory = reinterpret_cast<SmtcWinRt::ActivationFactoryFn>(GetProcAddress(winrt, "RoGetActivationFactory"));
++    if (strings) {
++        api.create_string = reinterpret_cast<SmtcWinRt::CreateStringFn>(GetProcAddress(strings, "WindowsCreateString"));
++        api.delete_string = reinterpret_cast<SmtcWinRt::DeleteStringFn>(GetProcAddress(strings, "WindowsDeleteString"));
++    }
++    if (shcore) api.stream_on_file = reinterpret_cast<SmtcWinRt::StreamOnFileFn>(GetProcAddress(shcore, "CreateRandomAccessStreamOnFile"));
++    api.ready = api.create_string && api.delete_string && api.activation_factory;
++    return api;
++}
++
++static HRESULT smtcCreateString(const wchar_t *text, UINT32 length, HSTRING *value) {
++    auto &api = smtcWinRt();
++    if (!api.create_string) return E_FAIL;
++    return api.create_string(text, length, value);
++}
++
++static void smtcDeleteString(HSTRING value) {
++    auto &api = smtcWinRt();
++    if (api.delete_string && value) api.delete_string(value);
++}
++
++static HRESULT smtcActivationFactory(HSTRING class_name, REFIID riid, void **factory) {
++    auto &api = smtcWinRt();
++    if (!api.activation_factory) return E_FAIL;
++    return api.activation_factory(class_name, riid, factory);
++}
++
++static HSTRING smtcHstring(const std::string &utf8) {
++    if (utf8.empty()) {
++        HSTRING empty = nullptr;
++        smtcCreateString(L"", 0, &empty);
++        return empty;
++    }
++    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), nullptr, 0);
++    if (wide_len <= 0) return nullptr;
++    std::wstring wide((size_t)wide_len, L'\0');
++    MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), wide.data(), wide_len);
++    HSTRING value = nullptr;
++    smtcCreateString(wide.c_str(), (UINT32)wide.size(), &value);
++    return value;
++}
++
++static void smtcQueuePlayPause(Host *host) {
++    if (host) InterlockedExchange(&host->smtc_button, 1);
++}
++
++class SmtcButtonHandler final : public smtc_abi::ISmtcButtonPressedHandler {
++    LONG refs_ = 1;
++    Host *host_ = nullptr;
++
++public:
++    explicit SmtcButtonHandler(Host *host) : host_(host) {}
++
++    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **object) override {
++        if (!object) return E_POINTER;
++        if (riid == IID_IUnknown || riid == __uuidof(smtc_abi::ISmtcButtonPressedHandler)) {
++            *object = static_cast<smtc_abi::ISmtcButtonPressedHandler *>(this);
++            AddRef();
++            return S_OK;
++        }
++        *object = nullptr;
++        return E_NOINTERFACE;
++    }
++    ULONG STDMETHODCALLTYPE AddRef() override { return (ULONG)InterlockedIncrement(&refs_); }
++    ULONG STDMETHODCALLTYPE Release() override {
++        const ULONG refs = (ULONG)InterlockedDecrement(&refs_);
++        if (refs == 0) delete this;
++        return refs;
++    }
++    HRESULT STDMETHODCALLTYPE Invoke(smtc_abi::ISystemMediaTransportControls *, smtc_abi::ISystemMediaTransportControlsButtonPressedEventArgs *args) override {
++        if (!args) return S_OK;
++        smtc_abi::SystemMediaTransportControlsButton button = smtc_abi::SystemMediaTransportControlsButton_Play;
++        if (FAILED(args->get_Button(&button))) return S_OK;
++        if (button == smtc_abi::SystemMediaTransportControlsButton_Play ||
++            button == smtc_abi::SystemMediaTransportControlsButton_Pause) {
++            smtcQueuePlayPause(host_);
++        }
++        return S_OK;
++    }
++};
++
++static void smtcRelease(Host *host) {
++    if (!host) return;
++    if (host->smtc && host->smtc_button_token.value) {
++        host->smtc->remove_ButtonPressed(host->smtc_button_token);
++        host->smtc_button_token = {};
++    }
++    if (host->smtc_button_handler) {
++        host->smtc_button_handler->Release();
++        host->smtc_button_handler = nullptr;
++    }
++    if (host->smtc) {
++        host->smtc->put_IsEnabled(FALSE);
++        host->smtc.Reset();
++    }
++    host->smtc_hwnd = nullptr;
++}
++
++static std::wstring smtcWide(const std::string &text) {
++    if (text.empty()) return std::wstring();
++    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0);
++    if (wide_len <= 0) return std::wstring();
++    std::wstring wide((size_t)wide_len, L'\0');
++    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), wide.data(), wide_len);
++    return wide;
++}
++
++static void smtcSetStoreString(IPropertyStore *store, REFPROPERTYKEY key, const std::wstring &value) {
++    if (!store || value.empty()) return;
++    PROPVARIANT pv;
++    PropVariantInit(&pv);
++    pv.vt = VT_LPWSTR;
++    pv.pwszVal = const_cast<wchar_t *>(value.c_str());
++    store->SetValue(key, pv);
++}
++
++static void smtcApplyWindowIdentity(Host *host, HWND hwnd) {
++    if (!host || !hwnd) return;
++    IPropertyStore *store = nullptr;
++    if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))) || !store) return;
++    const std::wstring aumid = smtcWide(host->bundle_id);
++    const std::wstring display = smtcWide(host->window_title.empty() ? host->app_name : host->window_title);
++    smtcSetStoreString(store, PKEY_AppUserModel_ID, aumid);
++    smtcSetStoreString(store, PKEY_AppUserModel_RelaunchDisplayNameResource, display.empty() ? L"SUB/WAVE" : display);
++    wchar_t exe[MAX_PATH];
++    if (GetModuleFileNameW(nullptr, exe, MAX_PATH)) {
++        std::wstring icon = std::wstring(exe) + L",0";
++        smtcSetStoreString(store, PKEY_AppUserModel_RelaunchIconResource, icon);
++        smtcSetStoreString(store, PKEY_AppUserModel_RelaunchCommand, std::wstring(L"\"") + exe + L"\"");
++    }
++    store->Commit();
++    store->Release();
++}
++
++static bool smtcEnsure(Host *host, HWND hwnd) {
++    if (!host || !hwnd) return false;
++    if (host->smtc && host->smtc_hwnd == hwnd) return true;
++    smtcRelease(host);
++    smtcApplyWindowIdentity(host, hwnd);
++    Microsoft::WRL::ComPtr<ISystemMediaTransportControlsInterop> interop;
++    HSTRING class_name = nullptr;
++    if (FAILED(smtcCreateString(RuntimeClass_Windows_Media_SystemMediaTransportControls, (UINT32)wcslen(RuntimeClass_Windows_Media_SystemMediaTransportControls), &class_name))) return false;
++    const HRESULT factory_hr = smtcActivationFactory(class_name, IID_PPV_ARGS(&interop));
++    smtcDeleteString(class_name);
++    if (FAILED(factory_hr) || !interop) return false;
++    Microsoft::WRL::ComPtr<smtc_abi::ISystemMediaTransportControls> smtc;
++    if (FAILED(interop->GetForWindow(hwnd, IID_PPV_ARGS(&smtc))) || !smtc) return false;
++    auto *handler = new SmtcButtonHandler(host);
++    EventRegistrationToken token = {};
++    if (FAILED(smtc->add_ButtonPressed(handler, &token))) {
++        handler->Release();
++        return false;
++    }
++    smtc->put_IsPlayEnabled(TRUE);
++    smtc->put_IsPauseEnabled(TRUE);
++    smtc->put_IsStopEnabled(FALSE);
++    smtc->put_IsNextEnabled(FALSE);
++    smtc->put_IsPreviousEnabled(FALSE);
++    host->smtc = smtc;
++    host->smtc_button_handler = handler;
++    host->smtc_button_token = token;
++    host->smtc_hwnd = hwnd;
++    return true;
++}
++
++static bool smtcApplyThumbnail(smtc_abi::ISystemMediaTransportControlsDisplayUpdater *updater, const std::string &art_path) {
++    if (!updater) return false;
++    if (art_path.empty()) {
++        updater->put_Thumbnail(nullptr);
++        return true;
++    }
++    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, art_path.c_str(), (int)art_path.size(), nullptr, 0);
++    if (wide_len <= 0) {
++        updater->put_Thumbnail(nullptr);
++        return false;
++    }
++    std::wstring wide((size_t)wide_len, L'\0');
++    MultiByteToWideChar(CP_UTF8, 0, art_path.c_str(), (int)art_path.size(), wide.data(), wide_len);
++    for (wchar_t &ch : wide) {
++        if (ch == L'/') ch = L'\\';
++    }
++    Microsoft::WRL::ComPtr<smtc_abi::IRandomAccessStream> stream;
++    auto &api = smtcWinRt();
++    if (!api.stream_on_file || FAILED(api.stream_on_file(wide.c_str(), STGM_READ, IID_PPV_ARGS(&stream))) || !stream) {
++        updater->put_Thumbnail(nullptr);
++        return false;
++    }
++    Microsoft::WRL::ComPtr<smtc_abi::IRandomAccessStreamReferenceStatics> statics;
++    HSTRING class_name = nullptr;
++    if (FAILED(smtcCreateString(RuntimeClass_Windows_Storage_Streams_RandomAccessStreamReference, (UINT32)wcslen(RuntimeClass_Windows_Storage_Streams_RandomAccessStreamReference), &class_name))) {
++        updater->put_Thumbnail(nullptr);
++        return false;
++    }
++    const HRESULT factory_hr = smtcActivationFactory(class_name, IID_PPV_ARGS(&statics));
++    smtcDeleteString(class_name);
++    Microsoft::WRL::ComPtr<smtc_abi::IRandomAccessStreamReference> thumb;
++    if (FAILED(factory_hr) || !statics || FAILED(statics->CreateFromStream(stream.Get(), &thumb))) {
++        updater->put_Thumbnail(nullptr);
++        return false;
++    }
++    updater->put_Thumbnail(thumb.Get());
++    return true;
++}
++
++static void smtcApplyProcessIdentity(const std::string &bundle_id) {
++    if (bundle_id.empty()) return;
++    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, bundle_id.c_str(), (int)bundle_id.size(), nullptr, 0);
++    if (wide_len <= 0) return;
++    std::wstring wide((size_t)wide_len, L'\0');
++    MultiByteToWideChar(CP_UTF8, 0, bundle_id.c_str(), (int)bundle_id.size(), wide.data(), wide_len);
++    SetCurrentProcessExplicitAppUserModelID(wide.c_str());
++}
++
++static std::wstring smtcShortcutFileName(const std::wstring &display) {
++    std::wstring name = display.empty() ? L"SUB WAVE" : display;
++    for (wchar_t &ch : name) {
++        if (ch == L'/' || ch == L'\\' || ch == L':' || ch == L'*' || ch == L'?' ||
++            ch == L'"' || ch == L'<' || ch == L'>' || ch == L'|') {
++            ch = L' ';
++        }
++    }
++    while (!name.empty() && name.back() == L' ') name.pop_back();
++    return name.empty() ? L"SUB WAVE" : name;
++}
++
++/* Unpackaged Win32 apps need a Start Menu shortcut with the same
++ * AppUserModelID as the process. Without it Quick Settings labels the
++ * media session "Unknown app", and Windows 11 can drop tray toasts. */
++static void smtcEnsureStartMenuShortcut(Host *host) {
++    if (!host || host->bundle_id.empty()) return;
++    const std::wstring aumid = smtcWide(host->bundle_id);
++    const std::wstring display = smtcWide(host->window_title.empty() ? host->app_name : host->window_title);
++    if (aumid.empty()) return;
++
++    wchar_t exe[MAX_PATH];
++    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
++    wchar_t dir[MAX_PATH];
++    wcsncpy(dir, exe, MAX_PATH);
++    dir[MAX_PATH - 1] = L'\0';
++    if (wchar_t *slash = wcsrchr(dir, L'\\')) *slash = L'\0';
++
++    wchar_t programs[MAX_PATH];
++    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAMS, nullptr, SHGFP_TYPE_CURRENT, programs))) {
++        const std::wstring shortcut = std::wstring(programs) + L"\\" + smtcShortcutFileName(display) + L".lnk";
++        Microsoft::WRL::ComPtr<IShellLinkW> link;
++        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) && link) {
++            link->SetPath(exe);
++            link->SetWorkingDirectory(dir);
++            link->SetIconLocation(exe, 0);
++            if (!display.empty()) link->SetDescription(display.c_str());
++            Microsoft::WRL::ComPtr<IPropertyStore> store;
++            if (SUCCEEDED(link.As(&store)) && store) {
++                PROPVARIANT pv;
++                PropVariantInit(&pv);
++                pv.vt = VT_LPWSTR;
++                pv.pwszVal = const_cast<wchar_t *>(aumid.c_str());
++                store->SetValue(PKEY_AppUserModel_ID, pv);
++                store->Commit();
++            }
++            Microsoft::WRL::ComPtr<IPersistFile> persist;
++            if (SUCCEEDED(link.As(&persist)) && persist) {
++                persist->Save(shortcut.c_str(), TRUE);
++                SHChangeNotify(SHCNE_CREATE, SHCNF_PATHW, shortcut.c_str(), nullptr);
++            }
++        }
++    }
++
++    std::wstring key = L"Software\\Classes\\AppUserModelId\\" + aumid;
++    HKEY hkey = nullptr;
++    if (RegCreateKeyExW(HKEY_CURRENT_USER, key.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &hkey, nullptr) == ERROR_SUCCESS) {
++        if (!display.empty()) {
++            RegSetValueExW(hkey, L"DisplayName", 0, REG_SZ, reinterpret_cast<const BYTE *>(display.c_str()),
++                           (DWORD)((display.size() + 1) * sizeof(wchar_t)));
++        }
++        RegSetValueExW(hkey, L"IconUri", 0, REG_SZ, reinterpret_cast<const BYTE *>(exe),
++                       (DWORD)((wcslen(exe) + 1) * sizeof(wchar_t)));
++        RegCloseKey(hkey);
++    }
++}
++
++static bool smtcHandleMediaKey(Host *host, WPARAM wparam) {
++    if (!host) return false;
++    if (wparam == VK_MEDIA_PLAY_PAUSE || wparam == VK_MEDIA_STOP) {
++        if (wparam != VK_MEDIA_STOP) smtcQueuePlayPause(host);
++        return wparam != VK_MEDIA_STOP;
++    }
++    return false;
++}
++
++static bool smtcHandleAppCommand(Host *host, LPARAM lparam) {
++    if (!host) return false;
++    const int command = GET_APPCOMMAND_LPARAM(lparam);
++    if (command == APPCOMMAND_MEDIA_PLAY_PAUSE || command == APPCOMMAND_MEDIA_PLAY || command == APPCOMMAND_MEDIA_PAUSE) {
++        smtcQueuePlayPause(host);
++        return true;
++    }
++    return false;
++}
++
+ } // namespace
+ 
+ extern "C" {
+@@ -6158,6 +6654,8 @@ Host *native_sdk_windows_create(const char *app_name, size_t app_name_len, const
+     host->window_title = slice(window_title, window_title_len);
+     host->bundle_id = slice(bundle_id, bundle_id_len);
+     host->icon_path = slice(icon_path, icon_path_len);
++    smtcApplyProcessIdentity(host->bundle_id);
++    smtcEnsureStartMenuShortcut(host);
+     Window window;
+     window.id = 1;
+     window.label = slice(window_label, window_label_len);
+@@ -6202,6 +6700,7 @@ void native_sdk_windows_destroy(Host *host) {
+      * Media Foundation worker threads (the event pump owns the refs),
+      * so nothing here blocks. The cache download is cancelled. */
+     audioReleaseSession(host, true);
++    smtcRelease(host);
+     removeNotificationIcon(host);
+     destroyAllWindows(host);
+     gpuSurfaceDestroyFrameWakeTimer(host);
+@@ -6654,6 +7153,56 @@ void native_sdk_windows_cancel_timer(Host *host, uint64_t timer_id) {
      }
  }
--
-+
+ 
 +// Change only the stacking order. In particular, do not activate or
 +// restore a minimized window when the other player toggles the pin.
 +int native_sdk_windows_set_always_on_top(Host *host, uint64_t window_id, int enabled) {
@@ -264,9 +848,11 @@
 +    SetLastError(0);
 +    if (!SetWindowLongPtrW(hwnd, GWL_STYLE, style) && GetLastError()) return 0;
 +    window.titlebar_style = enabled ? 3 : 0;
++    applyChromelessTaskbarTab(hwnd, enabled != 0);
 +    if (!SetWindowPos(hwnd, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top, flags)) {
 +        window.titlebar_style = old_titlebar;
 +        SetWindowLongPtrW(hwnd, GWL_STYLE, old_style);
++        applyChromelessTaskbarTab(hwnd, old_titlebar == 3);
 +        return 0;
 +    }
 +    if (!enabled) applyStandardTitlebarColorScheme(window);
@@ -275,3 +861,120 @@
 +
  int native_sdk_windows_start_window_drag(Host *host, uint64_t window_id) {
      if (!host) return 0;
+     auto found = host->windows.find(window_id);
+@@ -8092,4 +8641,70 @@ int native_sdk_windows_audio_capture_stop(Host *host, int source) {
+     return 1;
+ }
+ 
++int native_sdk_windows_smtc_sync(Host *host, uint64_t window_id, int enabled, int playing,
++        const char *title, size_t title_len, const char *artist, size_t artist_len,
++        const char *station, size_t station_len, const char *art, size_t art_len) {
++    if (!host) return 0;
++    auto found = host->windows.find(window_id);
++    if (found == host->windows.end() || !found->second.hwnd) return 0;
++    if (!enabled) {
++        if (host->smtc) {
++            host->smtc->put_IsEnabled(FALSE);
++            host->smtc->put_PlaybackStatus(smtc_abi::MediaPlaybackStatus_Closed);
++        }
++        host->smtc_enabled = 0;
++        host->smtc_playing = 0;
++        host->smtc_title.clear();
++        host->smtc_artist.clear();
++        host->smtc_station.clear();
++        host->smtc_art.clear();
++        host->smtc_art_applied = 0;
++        return 1;
++    }
++    if (!smtcEnsure(host, found->second.hwnd)) return 0;
++    const std::string next_title = slice(title, title_len);
++    const std::string next_artist = slice(artist, artist_len);
++    const std::string next_station = slice(station, station_len);
++    const std::string next_art = slice(art, art_len);
++    if (host->smtc_enabled == 1 && host->smtc_playing == playing &&
++        host->smtc_title == next_title && host->smtc_artist == next_artist &&
++        host->smtc_station == next_station && host->smtc_art == next_art &&
++        (next_art.empty() || host->smtc_art_applied == 1)) {
++        return 1;
++    }
++    host->smtc->put_IsEnabled(TRUE);
++    host->smtc->put_PlaybackStatus(playing ? smtc_abi::MediaPlaybackStatus_Playing
++                                           : smtc_abi::MediaPlaybackStatus_Paused);
++    Microsoft::WRL::ComPtr<smtc_abi::ISystemMediaTransportControlsDisplayUpdater> updater;
++    if (SUCCEEDED(host->smtc->get_DisplayUpdater(&updater)) && updater) {
++        updater->put_Type(smtc_abi::MediaPlaybackType_Music);
++        Microsoft::WRL::ComPtr<smtc_abi::IMusicDisplayProperties> music;
++        if (SUCCEEDED(updater->get_MusicProperties(&music)) && music) {
++            HSTRING title_hs = smtcHstring(next_title);
++            HSTRING artist_hs = smtcHstring(next_artist);
++            HSTRING station_hs = smtcHstring(next_station);
++            music->put_Title(title_hs);
++            music->put_Artist(artist_hs);
++            music->put_AlbumArtist(station_hs);
++            smtcDeleteString(title_hs);
++            smtcDeleteString(artist_hs);
++            smtcDeleteString(station_hs);
++        }
++        host->smtc_art_applied = smtcApplyThumbnail(updater.Get(), next_art) ? 1 : 0;
++        updater->Update();
++    }
++    host->smtc_enabled = 1;
++    host->smtc_playing = playing;
++    host->smtc_title = next_title;
++    host->smtc_artist = next_artist;
++    host->smtc_station = next_station;
++    host->smtc_art = next_art;
++    return 1;
++}
++
++int native_sdk_windows_smtc_take_button(Host *host) {
++    if (!host) return 0;
++    return (int)InterlockedExchange(&host->smtc_button, 0);
++}
++
+ }
+diff --git a/src/runtime/canvas_widget_events.zig b/src/runtime/canvas_widget_events.zig
+index 6db6255..74d30de 100644
+--- a/src/runtime/canvas_widget_events.zig
++++ b/src/runtime/canvas_widget_events.zig
+@@ -3455,17 +3455,23 @@ pub fn collectCanvasWidgetWindowDragRegions(layout: canvas.WidgetLayoutTree, out
+         output[count] = .{ .frame = node.frame.normalized() };
+         count += 1;
+         var overflow = false;
++        const drag_frame = node.frame.normalized();
+         for (layout.nodes, 0..) |candidate, candidate_index| {
+             if (candidate_index == node_index) continue;
+             if (!canvas.widgetClaimsPress(candidate.widget)) continue;
+             if (canvas_widget_runtime.canvasWidgetLayoutNodeHidden(layout, candidate_index)) continue;
+             if (!canvas_widget_runtime.canvasWidgetLayoutNodeFrameVisible(layout, candidate_index)) continue;
+-            if (!canvasWidgetNodeHasAncestor(layout, candidate_index, node_index)) continue;
++            const candidate_frame = candidate.frame.normalized();
++            // Descendants keep their press. Overlay sheets sit on top of the
++            // drag header without being children of it; without this overlap
++            // carve-out Windows answers WM_NCHITTEST with HTCAPTION and the
++            // sheet's Back button never receives the click.
++            if (!canvasWidgetNodeHasAncestor(layout, candidate_index, node_index) and !drag_frame.intersects(candidate_frame)) continue;
+             if (count >= output.len) {
+                 overflow = true;
+                 break;
+             }
+-            output[count] = .{ .frame = candidate.frame.normalized(), .exclusion = true };
++            output[count] = .{ .frame = candidate_frame, .exclusion = true };
+             count += 1;
+         }
+         if (overflow) {
+diff --git a/packages/core/src/host_input_regions.ts b/packages/core/src/host_input_regions.ts
+index d436993..daa0b75 100644
+--- a/packages/core/src/host_input_regions.ts
++++ b/packages/core/src/host_input_regions.ts
+@@ -132,7 +132,9 @@ function nscvHostInputRegions(request: Uint8Array): Uint8Array {
+       regions.push({ frame: n.frame, exclusion: false });
+       let overflow = false;
+       for (let j = 0; j < count; j++) {
+-        if (j === i || !nscvRouteClaims(nodes[j]!) || nscvRouteHidden(nodes, j) || !nscvRouteVisible(nodes, j, false, 0, 0) || !nscvHostAncestor(nodes, i, j)) continue;
++        if (j === i || !nscvRouteClaims(nodes[j]!) || nscvRouteHidden(nodes, j) || !nscvRouteVisible(nodes, j, false, 0, 0)) continue;
++        const overlap = n.frame.x < nodes[j]!.frame.x + nodes[j]!.frame.width && n.frame.x + n.frame.width > nodes[j]!.frame.x && n.frame.y < nodes[j]!.frame.y + nodes[j]!.frame.height && n.frame.y + n.frame.height > nodes[j]!.frame.y;
++        if (!nscvHostAncestor(nodes, i, j) && !overlap) continue;
+         if (regions.length >= capacity) { overflow = true; break; }
+         regions.push({ frame: nodes[j]!.frame, exclusion: true });
+       }

@@ -44,6 +44,7 @@ const heart_fill_icon = canvas.svg_icon.parseComptime(@embedFile("icons/heart-fi
 const thumbs_down_icon = canvas.svg_icon.parseComptime(@embedFile("icons/thumbs-down.svg"));
 const logo_icon = canvas.svg_icon.parseComptime(@embedFile("icons/subwave.svg"));
 const mini_icon = canvas.svg_icon.parseComptime(@embedFile("icons/mini.svg"));
+const minimize_icon = canvas.svg_icon.parseComptime(@embedFile("icons/minimize.svg"));
 const pin_icon = canvas.svg_icon.parseComptime(@embedFile("icons/pin.svg"));
 const power_icon = canvas.svg_icon.parseComptime(@embedFile("icons/power.svg"));
 const radio_icon = canvas.svg_icon.parseComptime(@embedFile("icons/radio.svg"));
@@ -58,6 +59,7 @@ pub const app_icons = [_]canvas.icons.Entry{
     .{ .name = "thumbs-down", .icon = &thumbs_down_icon },
     .{ .name = "logo", .icon = &logo_icon },
     .{ .name = "mini", .icon = &mini_icon },
+    .{ .name = "minimize", .icon = &minimize_icon },
     .{ .name = "pin", .icon = &pin_icon },
     .{ .name = "power", .icon = &power_icon },
     .{ .name = "radio", .icon = &radio_icon },
@@ -100,6 +102,7 @@ fn onKey(keyboard: canvas.WidgetKeyboardEvent) ?Msg {
     if (std.ascii.eqlIgnoreCase(key, "l")) return .press_like;
     if (std.ascii.eqlIgnoreCase(key, "y")) return .toggle_lyrics;
     if (std.ascii.eqlIgnoreCase(key, "c")) return .copy_track;
+    if (std.ascii.eqlIgnoreCase(key, "f")) return .toggle_focus;
     if (std.ascii.eqlIgnoreCase(key, "escape")) return .escape;
     if (key.len == 1) {
         switch (key[0]) {
@@ -224,11 +227,38 @@ const AppEvents = struct {
                 }
             }
         }
+        if (builtin.os.tag == .windows) syncWindowsMedia(app, runtime);
         if (visibilityMsg(&app.model, value)) |msg| try app.dispatch(runtime, app.canvas_window_id, msg);
+    }
+
+    fn syncWindowsMedia(app: *model.App, runtime: *native_sdk.Runtime) void {
+        const platform = runtime.options.platform;
+        if (!std.mem.eql(u8, platform.name, "windows")) return;
+        const windows: *native_sdk.platform.windows.WindowsPlatform = @ptrCast(@alignCast(platform.context));
+        const session = app.model.mediaSession();
+        _ = native_sdk_windows_smtc_sync(
+            windows.host,
+            app.canvas_window_id,
+            @intFromBool(session.enabled),
+            @intFromBool(session.playing),
+            session.title.ptr,
+            session.title.len,
+            session.artist.ptr,
+            session.artist.len,
+            session.station.ptr,
+            session.station.len,
+            session.art_path.ptr,
+            session.art_path.len,
+        );
+        if (native_sdk_windows_smtc_take_button(windows.host) != 0) {
+            app.dispatch(runtime, app.canvas_window_id, .toggle_play) catch {};
+        }
     }
 
     extern fn native_sdk_windows_set_chromeless(host: *anyopaque, window_id: u64, enabled: c_int) c_int;
     extern fn native_sdk_windows_set_always_on_top(host: *anyopaque, window_id: u64, enabled: c_int) c_int;
+    extern fn native_sdk_windows_smtc_sync(host: *anyopaque, window_id: u64, enabled: c_int, playing: c_int, title: [*]const u8, title_len: usize, artist: [*]const u8, artist_len: usize, station: [*]const u8, station_len: usize, art: [*]const u8, art_len: usize) c_int;
+    extern fn native_sdk_windows_smtc_take_button(host: *anyopaque) c_int;
 };
 
 fn visibilityMsg(m: *const Model, value: native_sdk.Event) ?Msg {
@@ -673,6 +703,7 @@ test "key fallback maps transport, navigation, and dial keys" {
     try testing.expect(onKey(.{ .phase = .key_down, .key = "L" }).? == .press_like);
     try testing.expect(onKey(.{ .phase = .key_down, .key = "y" }).? == .toggle_lyrics);
     try testing.expect(onKey(.{ .phase = .key_down, .key = "C" }).? == .copy_track);
+    try testing.expect(onKey(.{ .phase = .key_down, .key = "f" }).? == .toggle_focus);
     try testing.expect(onKey(.{ .phase = .key_down, .key = "Escape" }).? == .escape);
     try testing.expect(onKey(.{ .phase = .key_down, .key = "k", .modifiers = .{ .super = true } }).? == .toggle_sidebar);
     try testing.expect(onKey(.{ .phase = .key_down, .key = "m", .modifiers = .{ .control = true, .shift = true } }).? == .toggle_mini);

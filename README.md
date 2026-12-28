@@ -151,14 +151,26 @@ download. The player checks this fork for newer releases.
   switch is in the back panel under NOTIFICATIONS. Every toast reuses the
   `now-playing` id, so a new track **replaces** the previous notification
   instead of stacking, and carries an **Open Player** button that raises the
-  window (SDK 0.9.1). This is the nearest thing to a Now Playing surface the
-  SDK offers — there is still no MPRIS / MPNowPlayingInfoCenter / SMTC
-  integration.
+  window (SDK 0.9.1). Windows also publishes the audible track to the system
+  media flyout through a local host patch. macOS Control Center and Linux
+  MPRIS are still absent.
+- **Minimize** — the toolbar Minimize button sends the full player or the
+  mini player to the taskbar. Close still quits. Hidden Windows title bars
+  have no OS minimize control, so this is the way to park the window.
 - **Keyboard transport** — space play/pause, `[` volume down, `]` volume up,
   M mute, L like the current track, Y show/hide lyrics, C copy the track,
-  Esc back to LIVE, Cmd/Ctrl+K stations,
+  F Focus, Esc closes the frontmost sheet, Focus or stations list, then
+  returns to LIVE, Cmd/Ctrl+K stations,
   Cmd/Ctrl+Shift+M mini player, 1–5 dial stops (app-level fallback; never steals
   typing from the text fields).
+- **Focus** — during playback, F or the stage Focus control opens a still
+  full-window view with the audible cover, timed lyrics and nearby sleeves.
+  F, Esc or a click returns without retuning. See
+  [Focus and media](docs/product-specs/focus-and-media.md).
+- **Windows media keys** — headset and keyboard play/pause use the same
+  transport as Space. The flyout shows the audible title, artist, station
+  and artwork, and clears on tune-out. Tray controls and opt-in global
+  shortcuts stay available.
 - **System-wide shortcuts** — opt-in (back panel, under NOTIFICATIONS), macOS
   and Windows: Ctrl+Opt+Shift / Ctrl+Alt+Shift with P play/pause, M mute,
   L like, C copy track, from any app. SDK 0.11's `fx.setGlobalShortcuts`
@@ -324,19 +336,16 @@ Volume mixer on Windows. macOS has no per-app routing without a third-party
 virtual audio driver. The API request is written up in
 [`docs/sdk-audio-device-request.md`](docs/sdk-audio-device-request.md).
 
-**OS media integration.** The SDK (re-checked at 0.11.1) has no system
-now-playing or media-key surface — no `MPNowPlayingInfoCenter`/
-`MPRemoteCommandCenter` on macOS, no MPRIS on Linux — so hardware play/pause
-keys and the OS Now Playing widget can't be wired up yet (SDK feature request).
-What IS wired up: the menu-bar status item (macOS and Windows; the GTK host has
-no tray, so Linux gets neither the extra nor close-to-hide), the in-window keyboard
-transport, the opt-in background track notification (0.8.4's
-`fx.showNotification`, made replaceable and given an Open Player button by
-0.9.1 — the closest thing to a Now Playing surface available, though its one
-action only raises the window, so nothing can control playback back), and
-per-track
-fetch of the station's own metadata (the app polls `/api/now-playing` rather
-than relying on ICY in-stream metadata).
+**OS media integration.** The SDK (re-checked at 0.11.1) still has no
+`MPNowPlayingInfoCenter`/`MPRemoteCommandCenter` on macOS and no MPRIS on
+Linux. A local Windows host patch publishes System Media Transport Controls
+and handles media-key play/pause. Also wired up: the menu-bar status item
+(macOS and Windows; the GTK host has no tray, so Linux gets neither the extra
+nor close-to-hide), the in-window keyboard transport, the opt-in background
+track notification (0.8.4's `fx.showNotification`, made replaceable and given
+an Open Player button by 0.9.1), and per-track fetch of the station's own
+metadata (the app polls `/api/now-playing` rather than relying on ICY
+in-stream metadata).
 
 ## Notes & gotchas
 

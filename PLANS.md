@@ -6,6 +6,11 @@ See [active execution plans](docs/exec-plans/active/). The
 [feature parity backlog](docs/feature-parity.md) tracks listener features
 from upstream 0.13 onward. An unchecked item is a candidate for review.
 
+- [2026-12-27 · P7–P9 media, layout, Focus](docs/exec-plans/active/2026-12-27-p7-p8-p9.md)
+  covers Windows media controls, listener settings and still Focus mode.
+- [2026-12-28 · Minimize to the taskbar](docs/exec-plans/active/2026-12-28-minimize-to-taskbar.md)
+  adds a Minimize control on the full and mini players.
+
 ## Suggested priorities
 
 1. Exercise playback recovery, private station switching and request

@@ -109,7 +109,13 @@ pub const keys = struct {
     // Persona ids stay above the cover range; its counter wraps below this
     // boundary. Avatar loads mint a new slot id so late results cannot alias.
     pub const persona_image_base: u64 = 1_000_000_000;
+    // Focus sleeves sit above persona ids so a late cover or avatar result
+    // cannot alias a nearby-track thumbnail.
+    pub const sleeve_image_base: u64 = 2_000_000_000;
 };
+
+pub const max_focus_sleeves = 3;
+pub const max_sleeve_slots = max_focus_sleeves * 2;
 
 // One directory probe key per cache slot: a capacity bump must not spill past
 // the 80–99 window these keys share with the request and polling timers.
@@ -196,6 +202,24 @@ pub const QueueRow = struct {
     ago: []const u8 = "",
     i: i64 = 0, // PLAYED only: row index, the copy_history payload
     copied: bool = false, // PLAYED only: this row was just copied
+    sid: []const u8 = "",
+    cover_id: u64 = 0,
+};
+
+pub const FocusSleeve = struct {
+    title: []const u8 = "",
+    initials: []const u8 = "",
+    cover_id: u64 = 0,
+    has_cover: bool = false,
+};
+
+pub const MediaSession = struct {
+    enabled: bool = false,
+    title: []const u8 = "",
+    artist: []const u8 = "",
+    station: []const u8 = "",
+    art_path: []const u8 = "",
+    playing: bool = false,
 };
 
 pub const BoothTurn = struct {
@@ -340,6 +364,7 @@ pub const Model = struct {
     cover_sid: []const u8 = "",
     cover_url_buf: [256]u8 = undefined,
     cover_cache_buf: [832]u8 = undefined,
+    cover_art_path: []const u8 = "",
 
     // Heartbeat bookkeeping. The audio-event count is the closest honest
     // proxy for "is the loop still turning" (the model has no frame counter,
@@ -409,6 +434,7 @@ pub const Model = struct {
     // ------------------------------------------------------------- UI state
     active_tab: Tab = .live,
     sidebar_open: bool = false,
+    focus_open: bool = false,
     sheet: Sheet = .none,
     operator_session: operator.Session = .{},
     mini_open: bool = false,
@@ -615,13 +641,22 @@ pub const Model = struct {
     up_title_store: [max_upcoming][96]u8 = undefined,
     up_artist_store: [max_upcoming][64]u8 = undefined,
     up_req_store: [max_upcoming][32]u8 = undefined,
+    up_sid_store: [max_upcoming][64]u8 = undefined,
     upcoming_rows: [max_upcoming]QueueRow = [_]QueueRow{.{}} ** max_upcoming,
     upcoming_count: usize = 0,
     hist_title_store: [max_history][96]u8 = undefined,
     hist_artist_store: [max_history][64]u8 = undefined,
+    hist_sid_store: [max_history][64]u8 = undefined,
     hist_time_store: [max_history][8]u8 = undefined,
     history_rows: [max_history]QueueRow = [_]QueueRow{.{}} ** max_history,
     history_count: usize = 0,
+    sleeve_images: [max_sleeve_slots]u64 = [_]u64{0} ** max_sleeve_slots,
+    sleeve_loading: [max_sleeve_slots]u64 = [_]u64{0} ** max_sleeve_slots,
+    sleeve_sid_store: [max_sleeve_slots][64]u8 = undefined,
+    sleeve_sid: [max_sleeve_slots][]const u8 = [_][]const u8{""} ** max_sleeve_slots,
+    sleeve_url_store: [max_sleeve_slots][256]u8 = undefined,
+    sleeve_cache_store: [max_sleeve_slots][832]u8 = undefined,
+    next_sleeve_id: u64 = keys.sleeve_image_base,
 
     // tray now-playing rows ("Title — Artist", "0:52 · on air · 2 listening")
     // — formatted update-side because status-item labels must point at
@@ -941,6 +976,37 @@ pub const Model = struct {
     /// failed one.
     pub fn has_cover(self: *const Model) bool {
         return self.cover_id != 0;
+    }
+    pub fn focus_available(self: *const Model) bool {
+        return self.phase == .player and !self.station_locked() and (self.transport == .playing or self.transport == .paused);
+    }
+    pub fn focus_sleeve_px(self: *const Model) f32 {
+        return if (self.lyrics_on_stage()) 160 else 220;
+    }
+    pub fn has_lyrics_note(self: *const Model) bool {
+        return self.lyrics_note().len > 0;
+    }
+    pub fn has_focus_recent(self: *const Model) bool {
+        return self.history_count > 0;
+    }
+    pub fn has_focus_upcoming(self: *const Model) bool {
+        return self.upcoming_count > 0;
+    }
+    pub fn has_focus_sleeves(self: *const Model) bool {
+        return self.has_focus_recent() or self.has_focus_upcoming();
+    }
+    /// Windows flyout payload. Tune-out, a privacy lock and onboarding all
+    /// clear the session even if the stage still holds the last track.
+    pub fn mediaSession(self: *const Model) MediaSession {
+        if (self.phase != .player or self.station_locked() or self.transport == .stopped) return .{};
+        return .{
+            .enabled = true,
+            .title = if (self.has_track()) self.title else self.station_name,
+            .artist = self.presentation_artist(),
+            .station = self.station_name,
+            .art_path = if (self.cover_id != 0) self.cover_art_path else "",
+            .playing = self.transport == .playing,
+        };
     }
     /// A real track is on the deck (not the "Tuning in…" placeholder), so
     /// there is something worth copying.
@@ -1312,6 +1378,34 @@ pub const Model = struct {
                 .artist = src.artist,
                 .req_by = src.req_by,
                 .has_req = src.req_by.len > 0,
+            };
+        }
+        return out;
+    }
+    pub fn focus_recent(self: *const Model, arena: std.mem.Allocator) []const FocusSleeve {
+        const n = @min(self.history_count, max_focus_sleeves);
+        const out = arena.alloc(FocusSleeve, n) catch return &.{};
+        for (out, self.history_rows[0..n]) |*row, src| {
+            const cover = if (src.cover_id != 0) src.cover_id else sleeveCoverFor(self, src.sid);
+            row.* = .{
+                .title = src.title,
+                .initials = sleeveInitials(arena, src.artist),
+                .cover_id = cover,
+                .has_cover = cover != 0,
+            };
+        }
+        return out;
+    }
+    pub fn focus_upcoming(self: *const Model, arena: std.mem.Allocator) []const FocusSleeve {
+        const n = @min(self.upcoming_count, max_focus_sleeves);
+        const out = arena.alloc(FocusSleeve, n) catch return &.{};
+        for (out, self.upcoming_rows[0..n]) |*row, src| {
+            const cover = if (src.cover_id != 0) src.cover_id else sleeveCoverFor(self, src.sid);
+            row.* = .{
+                .title = src.title,
+                .initials = sleeveInitials(arena, src.artist),
+                .cover_id = cover,
+                .has_cover = cover != 0,
             };
         }
         return out;
@@ -1818,13 +1912,13 @@ pub const Model = struct {
         "buffering",          "elapsed_ms",          "band_levels",         "req_buffer",
         "req_name_buffer",    "retry",               "offline_streak",      "stream_failed",
         "stream_online",      "cover_sid",           "next_cover_id",       "req_id",
-        "cover_loading_id",   "cover_cache_buf",     "cache_dir",           "cache_dir_buf",
+        "cover_loading_id",   "cover_cache_buf",     "cover_art_path",      "cache_dir",           "cache_dir_buf",
         "theme_scheme",       "station_colors",      "active_tab",          "sheet",
         "booth_filter",       "day_sel",             "req_phase",           "mini_open",
         "sleep_deadline_ms",  "sleep_minutes",       "now_wall_ms",         "latency_ms",
         "probe_t0",           "probe_fails",         "probe_inflight",      "probe_slow",
         "sched_grid",         "dj",                  "ob_https",            "ob_checking",
-        "ob_scheme",          "sidebar_open",        "booth_line",          "has_tokens",
+        "ob_scheme",          "sidebar_open",        "focus_open",          "booth_line",          "has_tokens",
         "meta_line",          "has_meta",            "mood_line",           "has_mood",
         "state_line",         "has_state",           "has_booth",           "panel_open",
         "ob_steps",           "ob_done",             "chrome_top",
@@ -1868,6 +1962,9 @@ pub const Model = struct {
         "show_names_store",   "show_topics_store",   "show_personas_store", "show_rows",
         "show_count",         "up_title_store",      "up_artist_store",     "up_req_store",
         "upcoming_rows",      "upcoming_count",      "hist_title_store",    "hist_artist_store",
+        "up_sid_store",       "hist_sid_store",      "sleeve_images",       "sleeve_loading",
+        "sleeve_sid_store",   "sleeve_sid",          "sleeve_url_store",    "sleeve_cache_store",
+        "next_sleeve_id",     "focus_available",     "mediaSession",
         "hist_time_store",    "history_rows",        "history_count",       "booth_time_store",
         "booth_text_store",   "booth_turns",         "booth_count",
         // track-change notifications (notify_track is bound by the back
@@ -1911,6 +2008,7 @@ pub const Msg = union(enum) {
     got_themes: native_sdk.EffectResponse,
     got_cover: native_sdk.EffectImageResult,
     got_persona: native_sdk.EffectImageResult,
+    got_sleeve: native_sdk.EffectImageResult,
     got_session: native_sdk.EffectResponse,
     got_schedule: native_sdk.EffectResponse,
     got_health: native_sdk.EffectResponse,
@@ -1953,6 +2051,9 @@ pub const Msg = union(enum) {
     open_booth,
     close_panel,
     toggle_sidebar,
+    close_sidebar,
+    toggle_focus,
+    close_focus,
     escape,
     open_panel,
     open_sleep,
@@ -2050,6 +2151,7 @@ pub const Msg = union(enum) {
 
     // Window and app commands shared with the tray.
     show_player,
+    minimize_window,
     quit_app,
 
     // app-level lifecycle (SDK 0.6.0 on_lifecycle), not window focus
@@ -2067,7 +2169,7 @@ pub const Msg = union(enum) {
 
     // Effect-result Msgs dispatched by the runtime/fx, not markup.
     pub const view_unbound = .{
-        "got_persona",
+        "got_persona",   "got_sleeve",
         "tick_background_feed", "tick_directory_status", "got_directory_status", "tick_request_return",
         "main_occlusion",
         "tick_feed",     "tick_reconnect", "tick_theme",  "tick_reqpoll",
@@ -2080,6 +2182,8 @@ pub const Msg = union(enum) {
         "audio_event",   "saved",          "got_schedule", "tick_save",
         "chrome_changed", "toggle_play",   "vol_up",      "vol_down",
         "escape",        "mini_closed",    "tune_out",    "toggle_mini",
+        "minimize_window",
+        "close_sidebar", "toggle_focus",   "close_focus",
         "sleep_cycle",   "open_timeline",  "open_booth",
         "discord_line",  "discord_exited", "tick_discord_retry",
         "show_player",   "app_activated", "app_deactivated",
@@ -2981,6 +3085,7 @@ fn dropCover(model: *Model, fx: *Effects) void {
         _ = fx.unregisterImage(model.cover_id);
         model.cover_id = 0;
     }
+    model.cover_art_path = "";
 }
 
 // Start loading the art for `sid`. One load at a time: the previous one is
@@ -2999,6 +3104,7 @@ fn loadCover(model: *Model, fx: *Effects, sid: []const u8) void {
         native_sdk.imageCachePath(&model.cover_cache_buf, model.cache_dir, url) catch ""
     else
         "";
+    model.cover_art_path = cache_path;
     fx.loadImage(.{
         .id = id,
         .url = url,
@@ -3006,6 +3112,97 @@ fn loadCover(model: *Model, fx: *Effects, sid: []const u8) void {
         .on_result = Effects.imageMsg(.got_cover),
     });
     model.cover_loading_id = id;
+}
+
+fn closeFocus(model: *Model, fx: *Effects) void {
+    model.focus_open = false;
+    dropFocusSleeves(model, fx);
+}
+
+fn dropFocusSleeves(model: *Model, fx: *Effects) void {
+    for (0..max_sleeve_slots) |i| {
+        if (model.sleeve_loading[i] != 0) fx.cancel(model.sleeve_loading[i]);
+        if (model.sleeve_images[i] != 0) _ = fx.unregisterImage(model.sleeve_images[i]);
+        model.sleeve_loading[i] = 0;
+        model.sleeve_images[i] = 0;
+        model.sleeve_sid[i] = "";
+    }
+    for (model.upcoming_rows[0..model.upcoming_count]) |*row| row.cover_id = 0;
+    for (model.history_rows[0..model.history_count]) |*row| row.cover_id = 0;
+}
+
+fn sleeveCoverFor(model: *const Model, sid: []const u8) u64 {
+    if (sid.len == 0) return 0;
+    if (std.mem.eql(u8, sid, model.cover_sid) and model.cover_id != 0) return model.cover_id;
+    for (0..max_sleeve_slots) |i| {
+        if (model.sleeve_images[i] != 0 and std.mem.eql(u8, model.sleeve_sid[i], sid)) return model.sleeve_images[i];
+    }
+    return 0;
+}
+
+fn bindSleeveCovers(model: *Model) void {
+    for (model.upcoming_rows[0..model.upcoming_count]) |*row| row.cover_id = sleeveCoverFor(model, row.sid);
+    for (model.history_rows[0..model.history_count]) |*row| row.cover_id = sleeveCoverFor(model, row.sid);
+}
+
+fn wantedSleeveSid(model: *const Model, slot: usize) []const u8 {
+    if (slot < max_focus_sleeves) {
+        if (slot < model.history_count) return model.history_rows[slot].sid;
+        return "";
+    }
+    const up = slot - max_focus_sleeves;
+    if (up < model.upcoming_count) return model.upcoming_rows[up].sid;
+    return "";
+}
+
+fn syncFocusSleeves(model: *Model, fx: *Effects) void {
+    if (!model.focus_open) {
+        dropFocusSleeves(model, fx);
+        return;
+    }
+    for (0..max_sleeve_slots) |i| {
+        const sid = wantedSleeveSid(model, i);
+        if (sid.len == 0 or std.mem.eql(u8, sid, model.cover_sid)) {
+            if (model.sleeve_loading[i] != 0) fx.cancel(model.sleeve_loading[i]);
+            if (model.sleeve_images[i] != 0) _ = fx.unregisterImage(model.sleeve_images[i]);
+            model.sleeve_loading[i] = 0;
+            model.sleeve_images[i] = 0;
+            model.sleeve_sid[i] = "";
+            continue;
+        }
+        if (std.mem.eql(u8, model.sleeve_sid[i], sid) and (model.sleeve_images[i] != 0 or model.sleeve_loading[i] != 0)) continue;
+        if (model.sleeve_loading[i] != 0) fx.cancel(model.sleeve_loading[i]);
+        if (model.sleeve_images[i] != 0) _ = fx.unregisterImage(model.sleeve_images[i]);
+        model.sleeve_images[i] = 0;
+        setStr(&model.sleeve_sid_store[i], &model.sleeve_sid[i], sid);
+        const url = api.coverUrl(&model.sleeve_url_store[i], model.base, sid) catch {
+            model.sleeve_loading[i] = 0;
+            continue;
+        };
+        const id = model.next_sleeve_id;
+        model.next_sleeve_id += 1;
+        const cache_path: []const u8 = if (model.cache_dir.len > 0)
+            native_sdk.imageCachePath(&model.sleeve_cache_store[i], model.cache_dir, url) catch ""
+        else
+            "";
+        fx.loadImage(.{ .id = id, .url = url, .cache_path = cache_path, .on_result = Effects.imageMsg(.got_sleeve) });
+        model.sleeve_loading[i] = id;
+    }
+    bindSleeveCovers(model);
+}
+
+fn sleeveInitials(arena: std.mem.Allocator, artist: []const u8) []const u8 {
+    const out = arena.alloc(u8, 2) catch return "SW";
+    var n: usize = 0;
+    for (artist) |ch| {
+        if (std.ascii.isAlphabetic(ch)) {
+            out[n] = std.ascii.toUpper(ch);
+            n += 1;
+            if (n >= 2) break;
+        }
+    }
+    if (n == 0) return "SW";
+    return out[0..n];
 }
 
 fn resetScheduleDisclosures(model: *Model) void {
@@ -3065,6 +3262,7 @@ fn retune(model: *Model, fx: *Effects) void {
     syncDirectoryStatus(model, fx, true);
     dropCover(model, fx);
     dropPersonas(model, fx);
+    closeFocus(model, fx);
     model.persona_roster.count = 0;
     model.timezone = "";
     model.station_locale = .en_gb;
@@ -3422,6 +3620,7 @@ fn tuneOut(model: *Model, fx: *Effects) void {
     model.auth_recheck_inflight = false;
     fx.cancelTimer(keys.auth_recheck_timer);
     fx.cancel(keys.post_auth_recheck);
+    closeFocus(model, fx);
     updateDiscordPresence(model, fx);
 }
 
@@ -3529,7 +3728,7 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
     // the gate owns the window, and an unauthenticated stream would just
     // 401-loop against Icecast. (Keyboard fallbacks land here too.)
     if (model.station_locked()) switch (msg) {
-        .toggle_play, .tune_toggle, .toggle_mute, .press_like, .toggle_lyrics, .toggle_mini, .expand_mini, .sleep_cycle => return,
+        .toggle_play, .tune_toggle, .toggle_mute, .press_like, .toggle_lyrics, .toggle_mini, .expand_mini, .sleep_cycle, .toggle_focus => return,
         else => {},
     };
     switch (msg) {
@@ -3826,6 +4025,8 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
                     setStr(&model.up_title_store[i], &model.upcoming_rows[i].title, e.title orelse continue);
                     setStr(&model.up_artist_store[i], &model.upcoming_rows[i].artist, e.artist orelse "");
                     setStr(&model.up_req_store[i], &model.upcoming_rows[i].req_by, e.requestedBy orelse "");
+                    setStr(&model.up_sid_store[i], &model.upcoming_rows[i].sid, e.subsonic_id orelse "");
+                    model.upcoming_rows[i].cover_id = 0;
                     model.upcoming_count += 1;
                 }
             }
@@ -3836,10 +4037,13 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
                     const i = model.history_count;
                     setStr(&model.hist_title_store[i], &model.history_rows[i].title, e.title orelse continue);
                     setStr(&model.hist_artist_store[i], &model.history_rows[i].artist, e.artist orelse "");
+                    setStr(&model.hist_sid_store[i], &model.history_rows[i].sid, e.subsonic_id orelse "");
+                    model.history_rows[i].cover_id = 0;
                     model.history_rows[i].played_at_s = station_time.playedAt(e.startedAt, e.t, e.queuedAt);
                     model.history_count += 1;
                 }
             }
+            if (model.focus_open) syncFocusSleeves(model, fx);
         },
         .got_themes => |r| {
             if (r.outcome != .ok or r.status != 200) return;
@@ -3912,6 +4116,17 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
             if (r.outcome != .loaded) return;
             if (model.cover_id != 0) _ = fx.unregisterImage(model.cover_id);
             model.cover_id = r.id;
+            if (model.focus_open) bindSleeveCovers(model);
+        },
+        .got_sleeve => |r| {
+            for (0..max_sleeve_slots) |i| {
+                if (model.sleeve_loading[i] == 0 or model.sleeve_loading[i] != r.id) continue;
+                model.sleeve_loading[i] = 0;
+                if (r.outcome == .loaded) model.sleeve_images[i] = r.id;
+                bindSleeveCovers(model);
+                return;
+            }
+            if (r.outcome == .loaded) _ = fx.unregisterImage(r.id);
         },
         .got_persona => |r| {
             for (model.persona_loading[0..model.persona_roster.count], 0..) |id, i| {
@@ -4308,6 +4523,7 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
         // -------------------------------------------------------- navigation
         .pick_tab => |tab| {
             cancelRequestReturn(model, fx);
+            closeFocus(model, fx);
             model.active_tab = tab;
             if (tab == .schedule) {
                 model.day_picked = false;
@@ -4317,10 +4533,12 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
         },
         .open_timeline => {
             cancelRequestReturn(model, fx);
+            closeFocus(model, fx);
             model.active_tab = .timeline;
         },
         .open_booth => {
             cancelRequestReturn(model, fx);
+            closeFocus(model, fx);
             model.active_tab = .booth;
         },
         .close_panel => {
@@ -4329,11 +4547,29 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
         },
         .toggle_sidebar => {
             model.sidebar_open = !model.sidebar_open;
-            if (model.sidebar_open) fetchDirectory(fx); // refresh Discover
+            if (model.sidebar_open) {
+                model.focus_open = false;
+                dropFocusSleeves(model, fx);
+                fetchDirectory(fx); // refresh Discover
+            }
         },
+        .close_sidebar => model.sidebar_open = false,
+        .toggle_focus => {
+            if (model.focus_open) {
+                closeFocus(model, fx);
+            } else if (model.focus_available()) {
+                model.sheet = .none;
+                model.sidebar_open = false;
+                model.focus_open = true;
+                syncFocusSleeves(model, fx);
+            }
+        },
+        .close_focus => closeFocus(model, fx),
         .escape => {
             if (model.sheet != .none) {
                 model.sheet = .none;
+            } else if (model.focus_open) {
+                closeFocus(model, fx);
             } else if (model.sidebar_open) {
                 model.sidebar_open = false;
             } else {
@@ -4363,7 +4599,10 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
             if (t.outcome == .fired) model.copied = false;
         },
         .copy_station => fx.writeClipboard(.{ .key = keys.copy_clipboard, .text = model.base }),
-        .open_panel => model.sheet = .panel,
+        .open_panel => {
+            closeFocus(model, fx);
+            model.sheet = .panel;
+        },
         .open_sleep => model.sheet = .sleep,
         .open_themes => model.sheet = .themes,
         .open_format => model.sheet = .format,
@@ -4379,6 +4618,7 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
             }
         },
         .expand_mini, .mini_closed, .show_player => showFullPlayer(model, fx),
+        .minimize_window => fx.minimizeWindow(if (model.mini_open) "mini" else "main"),
         .quit_app => fx.quitApp(),
 
         // ------------------------------------------------------- app lifecycle
@@ -4514,6 +4754,7 @@ pub fn update(model: *Model, msg: Msg, fx: *Effects) void {
                     fx.stopAudio();
                     fx.cancelTimer(keys.reconnect);
                     model.transport = .stopped;
+                    closeFocus(model, fx);
                 }
             } else if (r.operation == .set and model.credentials_saving) {
                 model.credentials_saving = false;
@@ -5487,6 +5728,23 @@ test "mini mode hides the main taskbar entry and leaving mini mode restores the 
     try testing.expectEqual(@as(u32, 0), fx.windowActionState().quit_count);
 }
 
+test "minimize sends the visible player window to the taskbar" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player };
+    update(&m, .minimize_window, &fx);
+    try testing.expectEqual(@as(u32, 1), fx.windowActionState().minimize_count);
+    try testing.expectEqualStrings("main", fx.windowActionState().lastLabel());
+    try testing.expect(!m.mini_open);
+    update(&m, .toggle_mini, &fx);
+    update(&m, .minimize_window, &fx);
+    try testing.expect(m.mini_open);
+    try testing.expectEqual(@as(u32, 2), fx.windowActionState().minimize_count);
+    try testing.expectEqualStrings("mini", fx.windowActionState().lastLabel());
+    try testing.expectEqual(@as(u32, 0), fx.windowActionState().quit_count);
+}
+
 test "a station lock restores the password prompt only when leaving mini mode" {
     var fx = Effects.init(testing.allocator);
     defer fx.deinit();
@@ -5610,22 +5868,75 @@ test "jsonEscape escapes quotes and drops raw control bytes" {
     try testing.expectEqualStrings("ab", jsonEscape(&buf, "a\x01b\r"));
 }
 
-test "escape closes sheet, then sidebar, then returns to LIVE" {
+test "escape closes sheet, then Focus, then sidebar, then returns to LIVE" {
     var fx = Effects.init(testing.allocator);
     defer fx.deinit();
     fx.executor = .fake;
     var m: Model = .{};
     m.sheet = .sleep;
+    m.focus_open = true;
     m.sidebar_open = true;
     m.active_tab = .booth;
     update(&m, .escape, &fx);
     try testing.expectEqual(Sheet.none, m.sheet);
+    try testing.expect(m.focus_open);
+    try testing.expect(m.sidebar_open);
+    update(&m, .escape, &fx);
+    try testing.expect(!m.focus_open);
     try testing.expect(m.sidebar_open);
     update(&m, .escape, &fx);
     try testing.expect(!m.sidebar_open);
     try testing.expectEqual(Tab.booth, m.active_tab);
     update(&m, .escape, &fx);
     try testing.expectEqual(Tab.live, m.active_tab);
+}
+
+test "Focus opens only during playback and binds the audible track" {
+    var fx = Effects.init(testing.allocator);
+    defer fx.deinit();
+    fx.executor = .fake;
+    var m: Model = .{ .phase = .player, .transport = .stopped };
+    m.title = "Night Drive";
+    m.artist = "The Midnight";
+    update(&m, .toggle_focus, &fx);
+    try testing.expect(!m.focus_open);
+    m.transport = .playing;
+    m.sheet = .panel;
+    m.sidebar_open = true;
+    update(&m, .toggle_focus, &fx);
+    try testing.expect(m.focus_open);
+    try testing.expectEqual(Sheet.none, m.sheet);
+    try testing.expect(!m.sidebar_open);
+    try testing.expectEqualStrings("Night Drive", m.title);
+    update(&m, .close_focus, &fx);
+    try testing.expect(!m.focus_open);
+    try testing.expectEqual(Transport.playing, m.transport);
+}
+
+test "media session publishes the audible track and clears on tune-out" {
+    var m: Model = .{ .phase = .player, .transport = .playing };
+    m.station_name = "SUB/WAVE";
+    m.title = "Night Drive";
+    m.artist = "The Midnight";
+    m.cover_art_path = "C:/cache/cover.jpg";
+    try testing.expectEqualStrings("", m.mediaSession().art_path);
+    m.cover_id = 1000;
+    const live = m.mediaSession();
+    try testing.expect(live.enabled);
+    try testing.expect(live.playing);
+    try testing.expectEqualStrings("Night Drive", live.title);
+    try testing.expectEqualStrings("The Midnight", live.artist);
+    try testing.expectEqualStrings("SUB/WAVE", live.station);
+    try testing.expectEqualStrings("C:/cache/cover.jpg", live.art_path);
+    m.transport = .paused;
+    try testing.expect(!m.mediaSession().playing);
+    try testing.expect(m.mediaSession().enabled);
+    m.transport = .stopped;
+    try testing.expect(!m.mediaSession().enabled);
+    m.transport = .playing;
+    m.privacy_private = true;
+    m.auth_gate = .prompt;
+    try testing.expect(!m.mediaSession().enabled);
 }
 
 test "sleep timer arms a deadline and tune-outs on expiry" {

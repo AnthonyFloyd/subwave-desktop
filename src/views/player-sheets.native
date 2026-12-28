@@ -55,7 +55,7 @@
         <separator/>
         <scroll grow="1">
           <column gap="12" padding="10">
-            <use template="section-label" title="TIMER"/>
+            <use template="section-label" title="SOUND"/>
             <row on-press="open_sleep" main="space_between" cross="center" padding="10" label="Sleep timer">
               <row gap="10" cross="center">
                 <icon name="moon" width="16" height="16" foreground="text_muted"/>
@@ -71,27 +71,6 @@
                 <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
               </row>
             </row>
-            <use template="section-label" title="FASCIA"/>
-            <row on-press="open_themes" main="space_between" cross="center" padding="10" label="Theme">
-              <row gap="10" cross="center">
-                <icon name="sun" width="16" height="16" foreground="text_muted"/>
-                <text>Theme</text>
-              </row>
-              <row gap="6" cross="center">
-                <text size="sm" foreground="text_muted">{theme_value}</text>
-                <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
-              </row>
-            </row>
-            <if test="{title_bar_option}">
-              <row main="space_between" cross="center" padding="10" gap="12" label="Hide title bars">
-                <column gap="2" grow="1" min-width="0">
-                  <text>Hide title bars</text>
-                  <text size="sm" foreground="text_muted" wrap="true">Drag the top row to move the full or mini player.</text>
-                </column>
-                <switch selected="{hide_title_bars}" on-toggle="toggle_title_bars" label="Hide title bars"/>
-              </row>
-            </if>
-            <use template="section-label" title="SIGNAL"/>
             <row on-press="open_format" main="space_between" cross="center" padding="10" label="Stream format">
               <row gap="10" cross="center">
                 <icon name="music" width="16" height="16" foreground="text_muted"/>
@@ -108,7 +87,6 @@
                  every track: a track's own mistiming is the operator's to fix,
                  for everyone. -->
             <if test="{lyrics_enabled}">
-              <use template="section-label" title="LYRICS"/>
               <row main="space_between" cross="center" gap="10" padding="10" label="Show lyrics">
                 <row gap="10" cross="center" grow="1" min-width="0">
                   <icon name="app:captions" width="16" height="16" foreground="text_muted"/>
@@ -132,11 +110,34 @@
                 </column>
               </if>
             </if>
-            <use template="section-label" title="NOTIFICATIONS"/>
-            <row main="space_between" cross="center" padding="10" label="Track notifications">
+            <use template="section-label" title="APPEARANCE"/>
+            <row on-press="open_themes" main="space_between" cross="center" padding="10" label="Theme">
               <row gap="10" cross="center">
+                <icon name="sun" width="16" height="16" foreground="text_muted"/>
+                <text>Theme</text>
+              </row>
+              <row gap="6" cross="center">
+                <text size="sm" foreground="text_muted">{theme_value}</text>
+                <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
+              </row>
+            </row>
+            <if test="{title_bar_option}">
+              <row main="space_between" cross="center" padding="10" gap="12" label="Hide title bars">
+                <column gap="2" grow="1" min-width="0">
+                  <text>Hide title bars</text>
+                  <text size="sm" foreground="text_muted" wrap="true">Drag the top row to move the full or mini player.</text>
+                </column>
+                <switch selected="{hide_title_bars}" on-toggle="toggle_title_bars" label="Hide title bars"/>
+              </row>
+            </if>
+            <use template="section-label" title="APP"/>
+            <row main="space_between" cross="center" padding="10" gap="12" label="Track notifications">
+              <row gap="10" cross="center" grow="1" min-width="0">
                 <icon name="app:bell" width="16" height="16" foreground="text_muted"/>
-                <text>Track notifications</text>
+                <column gap="2" grow="1" min-width="0">
+                  <text>Track notifications</text>
+                  <text size="sm" foreground="text_muted" wrap="true">Shows the new song when the player is in the background.</text>
+                </column>
               </row>
               <switch selected="{notify_track}" on-toggle="toggle_notify" label="Track notifications"/>
             </row>
@@ -155,7 +156,6 @@
                 <switch selected="{global_keys}" on-toggle="toggle_global_keys" label="System-wide shortcuts"/>
               </row>
             </if>
-            <use template="section-label" title="INTEGRATIONS"/>
             <row on-press="open_pairing" main="space_between" cross="center" padding="10" label="Station pairing">
               <row gap="10" cross="center">
                 <icon name="app:thumbs-down" width="16" height="16" foreground="text_muted"/>
@@ -175,7 +175,6 @@
                 <icon name="chevron-right" width="14" height="14" foreground="text_muted"/>
               </row>
             </row>
-            <use template="section-label" title="SERVICE"/>
             <if test="{update_available}">
               <row on-press="open_release" main="space_between" cross="center" padding="10" label="Update available">
                 <row gap="10" cross="center">
@@ -211,6 +210,7 @@
                 <row main="space_between" cross="center" gap="8"><text size="sm" foreground="text_muted">LIKE</text><badge>L</badge></row>
                 <row main="space_between" cross="center" gap="8"><text size="sm" foreground="text_muted">COPY TRACK</text><badge>C</badge></row>
                 <row main="space_between" cross="center" gap="8"><text size="sm" foreground="text_muted">LYRICS</text><badge>Y</badge></row>
+                <row main="space_between" cross="center" gap="8"><text size="sm" foreground="text_muted">FOCUS</text><badge>F</badge></row>
                 <row main="space_between" cross="center" gap="8"><text size="sm" foreground="text_muted">VOLUME DOWN / UP</text><badge>[ / ]</badge></row>
                 <row main="space_between" cross="center" gap="8"><text size="sm" foreground="text_muted">STATIONS</text><badge>{stations_shortcut}</badge></row>
                 <row main="space_between" cross="center" gap="8"><text size="sm" foreground="text_muted">CLOSE / LIVE</text><badge>Esc</badge></row>
